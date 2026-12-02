@@ -3,6 +3,12 @@ package com.mounim.ebank;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mounim.ebank.repository.*;
 import com.mounim.ebank.service.CustomerGateway;
+import com.mounim.ebank.service.BankAccountService;
+import com.mounim.ebank.entity.OperationType;
+import java.math.BigDecimal;
+import java.util.concurrent.*;
+import java.util.stream.IntStream;
+import static org.assertj.core.api.Assertions.assertThat;
 import com.mounim.ebank.client.*;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import static org.mockito.Mockito.*;
@@ -21,6 +27,7 @@ class BankingApiTest {
     @Autowired ObjectMapper mapper;
     @Autowired BankOperationRepository operations;
     @Autowired BankAccountRepository accounts;
+    @Autowired BankAccountService service;
     @MockitoBean CustomerGateway customers;
     @BeforeEach void clear() {
         operations.deleteAll(); accounts.deleteAll();
@@ -60,5 +67,19 @@ class BankingApiTest {
         }
         mvc.perform(get("/accounts/{id}/operations", id).param("size", "101")).andExpect(status().isBadRequest());
         mvc.perform(get("/accounts/{id}/operations", id)).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void concurrentCreditsDoNotLoseUpdates() throws Exception {
+        String id = create();
+        var executor = Executors.newFixedThreadPool(4);
+        try {
+            var tasks = IntStream.range(0, 12).mapToObj(index -> CompletableFuture.runAsync(
+                    () -> service.operate(id, new BigDecimal("0.10"), OperationType.CREDIT), executor))
+                    .toArray(CompletableFuture[]::new);
+            CompletableFuture.allOf(tasks).get(10, TimeUnit.SECONDS);
+            assertThat(service.balance(id).balance()).isEqualByComparingTo("1.20");
+            assertThat(service.history(id, 0, 20)).hasSize(12);
+        } finally { executor.shutdownNow(); }
     }
 }

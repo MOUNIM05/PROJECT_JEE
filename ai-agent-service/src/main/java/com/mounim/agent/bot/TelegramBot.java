@@ -5,6 +5,7 @@ import com.mounim.agent.dto.ChatRequest;
 import com.mounim.agent.service.ChatService;
 import org.slf4j.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -22,6 +23,7 @@ public class TelegramBot {
     private long offset;
     private boolean initialized;
 
+    @Autowired
     public TelegramBot(ChatService chat, @Value("${app.telegram.token}") String token,
                        @Value("${app.telegram.chat-id}") String chatId) {
         if (token.isBlank() || chatId.isBlank()) throw new IllegalStateException("Telegram actif : token et chat-id requis.");
@@ -29,6 +31,9 @@ public class TelegramBot {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3000); factory.setReadTimeout(5000);
         this.api = RestClient.builder().baseUrl("https://api.telegram.org/bot" + token).requestFactory(factory).build();
+    }
+    TelegramBot(ChatService chat, String chatId, RestClient api) {
+        this.chat = chat; this.chatId = chatId; this.api = api;
     }
     @Scheduled(fixedDelayString = "${app.telegram.poll-interval:3000}", initialDelay = 5000)
     public void poll() {
@@ -41,6 +46,7 @@ public class TelegramBot {
                 // Ignorer le stock de messages deja present au demarrage.
                 if (!initialized || !chatId.equals(message.path("chat").path("id").asText()) || !message.hasNonNull("text")) continue;
                 String question = message.path("text").asText();
+                if (question.isBlank() || question.length() > 2000) continue;
                 if (question.equals("/start")) question = "Aide";
                 String answer;
                 try { answer = chat.chat(new ChatRequest(question, null, null, null)).answer(); }

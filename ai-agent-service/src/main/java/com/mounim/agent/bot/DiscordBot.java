@@ -5,6 +5,7 @@ import com.mounim.agent.dto.ChatRequest;
 import com.mounim.agent.service.ChatService;
 import org.slf4j.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -22,6 +23,7 @@ public class DiscordBot {
     private final String channelId;
     private String lastId;
 
+    @Autowired
     public DiscordBot(ChatService chat, @Value("${app.discord.token}") String token,
                       @Value("${app.discord.channel-id}") String channelId) {
         if (token.isBlank() || !channelId.matches("\\d+")) throw new IllegalStateException("Discord actif : token et channel-id numerique requis.");
@@ -31,6 +33,9 @@ public class DiscordBot {
         this.api = RestClient.builder().baseUrl("https://discord.com/api/v10")
                 .defaultHeader("Authorization", "Bot " + token)
                 .defaultHeader("User-Agent", "JeeEbankDemo (local, 1.0)").requestFactory(factory).build();
+    }
+    DiscordBot(ChatService chat, String channelId, RestClient api) {
+        this.chat = chat; this.channelId = channelId; this.api = api;
     }
     @Scheduled(fixedDelayString = "${app.discord.poll-interval:5000}", initialDelay = 5000)
     public void poll() {
@@ -49,6 +54,7 @@ public class DiscordBot {
                 lastId = message.path("id").asText();
                 String content = message.path("content").asText();
                 if (message.path("author").path("bot").asBoolean() || !content.startsWith("!bank ")) continue;
+                if (content.substring(6).isBlank() || content.length() > 2006) continue;
                 String answer;
                 try { answer = chat.chat(new ChatRequest(content.substring(6), null, null, null)).answer(); }
                 catch (RuntimeException exception) { answer = "Assistant indisponible. Aucune donnee inventee."; }
