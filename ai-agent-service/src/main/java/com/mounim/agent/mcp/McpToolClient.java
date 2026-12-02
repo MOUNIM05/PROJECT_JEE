@@ -1,0 +1,55 @@
+package com.mounim.agent.mcp;
+
+import com.fasterxml.jackson.databind.*;
+import io.modelcontextprotocol.client.*;
+import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
+import io.modelcontextprotocol.spec.McpSchema;
+import jakarta.annotation.PreDestroy;
+import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import java.time.Duration;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Component
+public class McpToolClient {
+    private final String serverUrl;
+    private final ObjectMapper mapper;
+    private McpSyncClient client;
+    public McpToolClient(@Value("${app.mcp.url}") String serverUrl, ObjectMapper mapper) {
+        this.serverUrl = serverUrl; this.mapper = mapper;
+    }
+    // Connexion au premier appel : l'agent peut demarrer avant le serveur MCP.
+    private synchronized McpSyncClient connectedClient() {
+        if (client == null) {
+            var transport = HttpClientStreamableHttpTransport.builder(serverUrl).endpoint("/mcp").build();
+            var candidate = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(8)).build();
+            try { candidate.initialize(); client = candidate; }
+            catch (RuntimeException exception) { candidate.close(); throw exception; }
+        }
+        return client;
+    }
+    public JsonNode call(String tool, Map<String, Object> arguments) {
+        try {
+            var result = connectedClient().callTool(new McpSchema.CallToolRequest(tool, arguments));
+            if (Boolean.TRUE.equals(result.isError())) throw new IllegalStateException("Echec de l'outil MCP");
+            String json = result.content().stream().filter(McpSchema.TextContent.class::isInstance)
+                    .map(McpSchema.TextContent.class::cast).map(McpSchema.TextContent::text).collect(Collectors.joining("\n"));
+            return mapper.readTree(json);
+        } catch (Exception exception) {
+            close();
+            throw new IllegalStateException("Le serveur MCP est indisponible ; aucune donnee n'a ete inventee.");
+        }
+    }
+    public ToolCallback[] callbacks() {
+        return SyncMcpToolCallbackProvider.builder().mcpClients(connectedClient()).build().getToolCallbacks();
+    }
+    @PreDestroy
+    public synchronized void close() {
+        if (client != null) {
+            try { client.close(); } finally { client = null; }
+        }
+    }
+}
