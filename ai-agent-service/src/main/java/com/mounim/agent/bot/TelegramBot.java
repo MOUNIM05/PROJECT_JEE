@@ -20,7 +20,8 @@ public class TelegramBot {
     private final RestClient api;
     private final ChatService chat;
     private final String chatId;
-    private long offset;
+    // Un offset negatif selectionne seulement la fin de la file initiale.
+    private long offset = -1;
     private boolean initialized;
 
     @Autowired
@@ -53,6 +54,7 @@ public class TelegramBot {
                 catch (RuntimeException exception) { answer = "Assistant indisponible. Aucune donnee inventee."; }
                 api.post().uri("/sendMessage").body(Map.of("chat_id", chatId, "text", truncate(answer, 4000))).retrieve().toBodilessEntity();
             }
+            if (!initialized && offset < 0) offset = 0;
             initialized = true;
         } catch (RuntimeException exception) {
             // Les exceptions HTTP Telegram peuvent contenir le token dans l'URL : ne pas les journaliser.

@@ -40,4 +40,12 @@ class GatewayRoutingTest {
         assertThat(http.postForObject("/chat", "{}", String.class)).isEqualTo("/chat");
         assertThat(http.getForEntity("/unmapped", String.class).getStatusCode().value()).isEqualTo(404);
     }
+    @Test void servesBankingPlatformAndItsAssets() {
+        var page = http.getForEntity("/", String.class);
+        assertThat(page.getStatusCode().value()).isEqualTo(200);
+        assertThat(page.getBody()).contains("Ebank", "id=\"view\"", "/assets/app.js", "/assets/styles.css");
+        assertThat(http.getForEntity("/assets/app.js", String.class).getStatusCode().value()).isEqualTo(200);
+        assertThat(http.getForEntity("/assets/styles.css", String.class).getStatusCode().value()).isEqualTo(200);
+        assertThat(http.getForEntity("/assets/favicon.svg", String.class).getStatusCode().value()).isEqualTo(200);
+    }
 }

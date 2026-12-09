@@ -17,7 +17,7 @@ class BotPollingTest {
         var builder = RestClient.builder().baseUrl("http://localhost");
         var server = MockRestServiceServer.bindTo(builder).build();
         var bot = new TelegramBot(chat, "42", builder.build());
-        server.expect(requestTo("http://localhost/getUpdates?offset=0&limit=100&timeout=0"))
+        server.expect(requestTo("http://localhost/getUpdates?offset=-1&limit=100&timeout=0"))
                 .andRespond(withSuccess("{\"ok\":true,\"result\":[]}", MediaType.APPLICATION_JSON));
         bot.poll();
         server.verify(); server.reset();
@@ -32,6 +32,44 @@ class BotPollingTest {
                 .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
         bot.poll(); server.verify();
         verify(chat).chat(new ChatRequest("Affiche les clients", null, null, null));
+        verifyNoMoreInteractions(chat);
+    }
+
+    @Test void telegramSkipsInitialBacklogAfterFailedPollAndResumesFromNextUpdate() {
+        var chat = mock(ChatService.class);
+        when(chat.chat(any())).thenReturn(new ChatResponse("Clients fictifs", "demo", "getAllCustomers", true));
+        var builder = RestClient.builder().baseUrl("http://localhost");
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var bot = new TelegramBot(chat, "42", builder.build());
+        server.expect(requestTo("http://localhost/getUpdates?offset=-1&limit=100&timeout=0"))
+                .andRespond(withServiceUnavailable());
+        bot.poll();
+        server.verify(); server.reset();
+        server.expect(requestTo("http://localhost/getUpdates?offset=-1&limit=100&timeout=0"))
+                .andRespond(withSuccess("""
+                        {"ok":true,"result":[
+                          {"update_id":200,"message":{"chat":{"id":42},"text":"Ancien message"}}]}
+                        """, MediaType.APPLICATION_JSON));
+        bot.poll();
+        server.verify(); server.reset();
+        verifyNoInteractions(chat);
+
+        server.expect(requestTo("http://localhost/getUpdates?offset=201&limit=100&timeout=0"))
+                .andRespond(withSuccess("""
+                        {"ok":true,"result":[
+                          {"update_id":201,"message":{"chat":{"id":42},"text":"Affiche les clients"}}]}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://localhost/sendMessage"))
+                .andExpect(content().json("{\"chat_id\":\"42\",\"text\":\"Clients fictifs\"}"))
+                .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
+        bot.poll();
+        server.verify(); server.reset();
+        verify(chat).chat(new ChatRequest("Affiche les clients", null, null, null));
+
+        server.expect(requestTo("http://localhost/getUpdates?offset=202&limit=100&timeout=0"))
+                .andRespond(withSuccess("{\"ok\":true,\"result\":[]}", MediaType.APPLICATION_JSON));
+        bot.poll();
+        server.verify();
         verifyNoMoreInteractions(chat);
     }
 

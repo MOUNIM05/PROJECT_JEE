@@ -58,10 +58,13 @@ def powershell(script, *arguments):
 
 def run(resilience=False):
     wait_for_registry()
-    # Le registre Eureka peut etre a jour avant le cache local de la Gateway.
+    # Chaque route peut attendre son propre rafraichissement Eureka/LoadBalancer.
     for attempt in range(90):
         try:
             customers = request(8888, "/customers")
+            request(8888, "/accounts")
+            # 405 confirme que l'agent est joignable, sans appeler le modele ni MCP.
+            request(8888, "/chat", expected=405)
             break
         except (AssertionError, urllib.error.URLError):
             if attempt == 89:

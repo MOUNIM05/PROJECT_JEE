@@ -44,7 +44,12 @@ public class McpToolClient {
         }
     }
     public ToolCallback[] callbacks() {
-        return SyncMcpToolCallbackProvider.builder().mcpClients(connectedClient()).build().getToolCallbacks();
+        try {
+            return SyncMcpToolCallbackProvider.builder().mcpClients(connectedClient()).build().getToolCallbacks();
+        } catch (RuntimeException exception) {
+            close();
+            throw new IllegalStateException("Outils MCP indisponibles ; nouvelle connexion au prochain appel.");
+        }
     }
     @PreDestroy
     public synchronized void close() {
