@@ -1,0 +1,11 @@
+{
+  "name": "jee-ebank-platform-checks",
+  "private": true,
+  "scripts": {
+    "test:ui": "node scripts/test-secure-ui.cjs",
+    "test:persistence": "node scripts/test-secure-ui.cjs --persistence"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}
