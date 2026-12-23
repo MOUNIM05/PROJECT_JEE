@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"eureka.client.enabled=false", "spring.ai.mcp.client.enabled=false"})
+        properties = {"eureka.client.enabled=false", "spring.ai.mcp.client.enabled=false", "app.security.enabled=false"})
 class McpProtocolTest {
     @LocalServerPort int port;
     @Autowired ObjectMapper mapper;

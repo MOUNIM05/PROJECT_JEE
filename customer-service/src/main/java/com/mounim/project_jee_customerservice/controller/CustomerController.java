@@ -15,7 +15,8 @@ public class CustomerController {
     private final CustomerService service;
     public CustomerController(CustomerService service) { this.service = service; }
     @GetMapping
-    public List<Customer> findAll() { return service.findAll(); }
+    public List<Customer> findAll(@RequestParam(defaultValue="false") boolean includeArchived) { return service.findAll(includeArchived); }
+    @PostMapping("/{id}/restore") public Customer restore(@PathVariable Long id) { return service.restore(id); }
     @GetMapping("/{id}")
     public Customer findById(@PathVariable Long id) { return service.findById(id); }
     @PostMapping

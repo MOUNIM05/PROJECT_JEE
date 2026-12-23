@@ -3,16 +3,22 @@ package com.mounim.agent.service;
 import com.mounim.agent.dto.*;
 import com.mounim.agent.mcp.McpToolClient;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import java.text.Normalizer;
 import java.util.*;
 import java.util.regex.Pattern;
 
 @Service
-@ConditionalOnProperty(name = "app.ai.mode", havingValue = "demo", matchIfMissing = true)
+@ConditionalOnExpression("'${app.ai.mode:local}' == 'local' or '${app.ai.mode:local}' == 'demo'")
 public class DemoChatService implements ChatService {
     private final McpToolClient tools;
-    public DemoChatService(McpToolClient tools) { this.tools = tools; }
+    private final String mode;
+    public DemoChatService(McpToolClient tools) { this(tools, "demo"); }
+    @Autowired
+    public DemoChatService(McpToolClient tools, @Value("${app.ai.mode:local}") String mode) { this.tools = tools; this.mode = mode; }
 
     @Override
     public ChatResponse chat(ChatRequest request) {
@@ -33,7 +39,7 @@ public class DemoChatService implements ChatService {
             catch (NumberFormatException exception) { return answer(english ? "Invalid customer ID." : "Identifiant client invalide.", null); }
         }
         if (Pattern.compile("\\b(credit|debite|debit|virement|transfer|supprime|delete|cree|create)\\b").matcher(text).find())
-            return answer(english ? "This chatbot only reads fictional data." : "Ce chatbot consulte uniquement les donnees fictives.", null);
+            return answer(english ? "This chatbot only reads recorded data." : "Cet assistant consulte uniquement les donnees enregistrees.", null);
 
         String tool;
         Map<String, Object> arguments;
@@ -57,11 +63,11 @@ public class DemoChatService implements ChatService {
         if (!"AVAILABLE".equals(result.path("status").asText()))
             return answer(english ? "Data unavailable or resource not found. No values were invented."
                     : "Donnees indisponibles ou ressource inexistante. Aucune valeur n'a ete inventee.", tool);
-        return answer((english ? "Fictional demonstration data:\n" : "Donnees fictives de demonstration :\n")
+        return answer(("demo".equals(mode) ? (english ? "Fictional demonstration data:\n" : "Donnees fictives de demonstration :\n") : (english ? "Recorded data:\n" : "Donnees enregistrees :\n"))
                 + result.path("data").toPrettyString(), tool);
     }
     private ChatResponse missingAccount(boolean english) {
         return answer(english ? "Please provide the exact account ID." : "Precisez l'identifiant exact du compte.", null);
     }
-    private ChatResponse answer(String text, String tool) { return new ChatResponse(text, "demo", tool, true); }
+    private ChatResponse answer(String text, String tool) { return new ChatResponse(text, mode, tool, "demo".equals(mode)); }
 }

@@ -8,6 +8,8 @@ import jakarta.annotation.PreDestroy;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.mounim.security.KeyFiles;
 import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.Map;
@@ -18,13 +20,19 @@ public class McpToolClient {
     private final String serverUrl;
     private final ObjectMapper mapper;
     private McpSyncClient client;
-    public McpToolClient(@Value("${app.mcp.url}") String serverUrl, ObjectMapper mapper) {
+    private final String internalToken;
+    @Autowired
+    public McpToolClient(@Value("${app.mcp.url}") String serverUrl, ObjectMapper mapper,
+                         @Value("${app.security.enabled:true}") boolean secured, @Value("${app.keys-dir:.local/keys}") String directory) {
         this.serverUrl = serverUrl; this.mapper = mapper;
+        this.internalToken = secured ? KeyFiles.internalToken(directory) : null;
     }
     // Connexion au premier appel : l'agent peut demarrer avant le serveur MCP.
     private synchronized McpSyncClient connectedClient() {
         if (client == null) {
-            var transport = HttpClientStreamableHttpTransport.builder(serverUrl).endpoint("/mcp").build();
+            var builder = HttpClientStreamableHttpTransport.builder(serverUrl).endpoint("/mcp");
+            if (internalToken != null) builder.customizeRequest(request -> request.header("X-Internal-Token", internalToken));
+            var transport = builder.build();
             var candidate = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(8)).build();
             try { candidate.initialize(); client = candidate; }
             catch (RuntimeException exception) { candidate.close(); throw exception; }

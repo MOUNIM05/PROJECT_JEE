@@ -11,7 +11,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = {"eureka.client.enabled=false", "app.ai.mode=demo"})
+@SpringBootTest(properties = {"eureka.client.enabled=false", "app.ai.mode=demo", "app.security.enabled=false"})
 @AutoConfigureMockMvc
 class ChatApiTest {
     @Autowired MockMvc mvc;

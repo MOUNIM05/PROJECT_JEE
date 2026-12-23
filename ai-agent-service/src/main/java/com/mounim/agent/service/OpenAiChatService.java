@@ -17,6 +17,6 @@ public class OpenAiChatService implements ChatService {
                 + ", langue=" + request.language();
         String response = chat.prompt().user(request.message() + context).toolCallbacks(tools.callbacks()).call().content();
         if (response == null || response.isBlank()) throw new IllegalStateException("Reponse du modele indisponible.");
-        return new ChatResponse(response, "openai", "MCP", true);
+        return new ChatResponse(response, "openai", "MCP", false);
     }
 }
