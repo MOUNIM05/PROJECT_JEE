@@ -1,0 +1,637 @@
+{
+  "info": {
+    "name": "E-Bank — Credit-Service",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Série complémentaire pour un environnement local de démonstration. Créer les utilisateurs CLIENT et CONSEILLER via la Gateway. Renseigner leurs identifiants et mots de passe dans un environnement Postman local. Exécuter les deux premiers dossiers dans l’ordre. Le troisième nécessite un jeton de dépôt Telegram vérifié par le service."
+  },
+  "variable": [
+    {
+      "key": "gatewayUrl",
+      "value": "http://localhost:8888"
+    },
+    {
+      "key": "creditUrl",
+      "value": "http://localhost:18085"
+    }
+  ],
+  "item": [
+    {
+      "name": "Client local — dépôt et consultation",
+      "item": [
+        {
+          "name": "Initialiser le jeton CSRF client",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"creditCsrf\", pm.response.json().csrfToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/auth/state"
+          }
+        },
+        {
+          "name": "Connecter le client",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{creditCsrf}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/auth/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{clientEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{clientPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Renouveler le jeton CSRF après connexion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"creditCsrf\", pm.response.json().csrfToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/auth/state"
+          }
+        },
+        {
+          "name": "Déposer la demande à accepter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const credit = pm.response.json();",
+                  "pm.test(\"Demande Angular en attente\", () => { pm.expect(credit.status).to.eql(\"EN_ATTENTE\"); pm.expect(credit.channel).to.eql(\"ANGULAR\"); });",
+                  "pm.collectionVariables.set(\"acceptedCreditRef\", credit.reference);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{creditCsrf}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/credits",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 1500.5,\n  \"durationMonths\": 12,\n  \"channel\": \"ANGULAR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Déposer la demande à refuser",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const credit = pm.response.json();",
+                  "pm.test(\"Demande Angular en attente\", () => { pm.expect(credit.status).to.eql(\"EN_ATTENTE\"); pm.expect(credit.channel).to.eql(\"ANGULAR\"); });",
+                  "pm.collectionVariables.set(\"rejectedCreditRef\", credit.reference);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{creditCsrf}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/credits",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 2500.25,\n  \"durationMonths\": 12,\n  \"channel\": \"ANGULAR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consulter mes demandes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Les dépôts sont visibles\", () => { const refs = pm.response.json().content.map(item => item.reference); pm.expect(refs).to.include(pm.collectionVariables.get(\"acceptedCreditRef\")); pm.expect(refs).to.include(pm.collectionVariables.get(\"rejectedCreditRef\")); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/credits/my-requests"
+          }
+        },
+        {
+          "name": "Consulter une référence personnelle",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/credits/{{acceptedCreditRef}}"
+          }
+        },
+        {
+          "name": "Vérifier l’interdiction d’accéder au tableau de bord",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/credits/dashboard"
+          }
+        },
+        {
+          "name": "Vérifier l’interdiction de décider",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{creditCsrf}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/credits/{{acceptedCreditRef}}/accept",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Motif de démonstration\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Déconnecter le client",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{creditCsrf}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Conseiller local — décisions et tableau de bord",
+      "item": [
+        {
+          "name": "Initialiser le jeton CSRF conseiller",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"creditCsrf\", pm.response.json().csrfToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/auth/state"
+          }
+        },
+        {
+          "name": "Connecter le conseiller",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{creditCsrf}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/auth/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{advisorEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{advisorPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Renouveler le jeton CSRF après connexion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"creditCsrf\", pm.response.json().csrfToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/auth/state"
+          }
+        },
+        {
+          "name": "Lister les demandes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/credits"
+          }
+        },
+        {
+          "name": "Accepter la première demande",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Décision enregistrée\", () => { const credit = pm.response.json(); pm.expect(credit.status).to.eql(\"ACCEPTEE\"); pm.expect(credit.advisorId).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{creditCsrf}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/credits/{{acceptedCreditRef}}/accept",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Motif de démonstration\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Refuser la deuxième demande",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Décision enregistrée\", () => { const credit = pm.response.json(); pm.expect(credit.status).to.eql(\"REFUSEE\"); pm.expect(credit.advisorId).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{creditCsrf}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/credits/{{rejectedCreditRef}}/reject",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Motif de démonstration\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Vérifier l’interdiction d’une seconde décision",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{creditCsrf}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/credits/{{acceptedCreditRef}}/reject",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Motif de démonstration\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consulter les indicateurs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const metrics = pm.response.json();",
+                  "pm.test(\"Les décisions alimentent les indicateurs\", () => { pm.expect(metrics.accepted).to.be.at.least(1); pm.expect(metrics.rejected).to.be.at.least(1); pm.expect(metrics.averageProcessingSeconds).to.be.a(\"number\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/credits/dashboard"
+          }
+        },
+        {
+          "name": "Filtrer les indicateurs par date UTC de dépôt",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const today = new Date().toISOString().slice(0, 10);",
+                  "if (!pm.variables.get(\"creditFrom\")) pm.variables.set(\"creditFrom\", today);",
+                  "if (!pm.variables.get(\"creditTo\")) pm.variables.set(\"creditTo\", today);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Le filtre renvoie les compteurs\", () => pm.expect(pm.response.json()).to.have.property(\"pending\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/credits/dashboard?from={{creditFrom}}&to={{creditTo}}"
+          }
+        },
+        {
+          "name": "Déconnecter le conseiller",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{creditCsrf}}"
+              }
+            ],
+            "url": "{{gatewayUrl}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Télégram — jeton de dépôt autorisé",
+      "item": [
+        {
+          "name": "Déposer une demande Telegram confirmée",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Dépôt enregistré via Telegram\", () => pm.expect(pm.response.json().channel).to.eql(\"TELEGRAM\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{telegramCreditToken}}"
+              }
+            ],
+            "url": "{{creditUrl}}/credits",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 1700,\n  \"durationMonths\": 18,\n  \"channel\": \"TELEGRAM\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
