@@ -1,22 +1,126 @@
-# Ebank — Plateforme de gestion bancaire
+# E-Bank Suite
+
+Projet universitaire de banque en microservices Java 21 / Spring Boot. Il réunit deux applications :
+
+- **Espace client et conseiller** (Angular, Keycloak) : dépôt de crédit par le web ou Telegram, suivi, décisions, tableau de bord, notifications et relevés.
+- **Plateforme de gestion** (servie par la Gateway) : clients, comptes, opérations, utilisateurs et assistant.
+
+Le [schéma d'architecture](docs/ARCHITECTURE.md) présente les échanges entre les composants.
+
+## Démarrer la suite complète
+
+Prérequis : Java 21, Node.js 22.22.3+ ou 24.15+, Docker Desktop. Prévoir environ 5 Go de mémoire libre. Commandes PowerShell à la racine :
+
+| Étape | Commande |
+|---|---|
+| 1. Keycloak et Kafka | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Infra.ps1` |
+| 2. Compiler et tester | `.\mvnw.cmd -B -ntp verify` |
+| 3. Microservices, avec clients fictifs | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Project.ps1 -DemoData` |
+| 4. Dépendances Angular (une fois) | `npm --prefix frontend ci` |
+| 5. Angular | `npm --prefix frontend start` |
+
+Ouvrir **http://localhost:4200**. Pour arrêter : Ctrl+C pour Angular, `scripts\Stop-Project.ps1`, puis `docker compose stop` (définir une valeur quelconque pour `KEYCLOAK_ADMIN_PASSWORD` si Docker Compose la réclame).
+
+`-DemoData` insère les clients 1 et 2 et leurs comptes seulement si les bases sont vides. Sur une installation qui contient déjà des clients, l'attribut `customer_id` des comptes Keycloak doit désigner un dossier existant.
+
+### Comptes de démonstration
+
+| Identifiant | Rôle | Dossier client |
+|---|---|---|
+| `alice` | CLIENT | 1 |
+| `bob` | CLIENT | 2 |
+| `conseiller` | CONSEILLER | aucun |
+
+Les mots de passe sont générés sur votre machine par `Start-Infra.ps1`, dans `.local/demo-accounts.json`, qui contient aussi celui de la console Keycloak (`admin`, http://localhost:8180). Ce fichier est ignoré par Git. Le supprimer sans recréer le volume Keycloak rend la console inaccessible.
+
+### Configuration Keycloak
+
+Le realm `ebank` est importé depuis [keycloak/realm-ebank.json](keycloak/realm-ebank.json) au premier démarrage :
+
+- client public `ebank-angular`, flux Authorization Code avec PKCE S256, sans mot de passe direct ;
+- rôles `CLIENT` et `CONSEILLER`, audience `credit-service` ;
+- attribut `customer_id`, copié dans le jeton et modifiable uniquement par un administrateur ;
+- jeton d'accès de 5 minutes, session de 30 minutes d'inactivité, blocage après 5 échecs.
+
+Pour ajouter un client : créer son dossier dans la plateforme, puis dans Keycloak créer l'utilisateur, renseigner `customer_id` et attribuer le rôle `CLIENT`. Une modification du fichier de realm n'est pas réimportée si le realm existe déjà.
+
+### Droits, contrôlés côté serveur
+
+| Action | CLIENT | CONSEILLER |
+|---|:---:|:---:|
+| Déposer une demande, voir ses demandes | oui | non |
+| Voir ses notifications et ses relevés, associer Telegram | oui | non |
+| Voir toutes les demandes et le tableau de bord | non | oui |
+| Accepter ou refuser | non | oui |
+
+La Gateway vérifie le jeton et le rôle, puis chaque microservice les vérifie à nouveau. L'identifiant du client vient toujours du jeton, jamais d'un paramètre.
+
+### API ajoutées
+
+| Méthode et route | Rôle | Usage |
+|---|---|---|
+| POST `/credits` | CLIENT | Dépôt ; `Idempotency-Key` facultatif évite les doublons |
+| GET `/credits?status=&from=&to=` | CONSEILLER | Liste filtrée |
+| GET `/notifications`, `/notifications/unread-count` | CLIENT | Notifications |
+| PATCH `/notifications/{id}/read`, `/notifications/read-all` | CLIENT | Lecture |
+| GET `/accounts/my-statements?month=AAAA-MM` | CLIENT | Relevé calculé depuis le journal des écritures |
+| GET, DELETE `/telegram/link` ; POST `/telegram/link-code` | CLIENT | Association Telegram |
+
+Les autres routes de crédit sont dans [docs/CREDIT-SERVICE.md](docs/CREDIT-SERVICE.md).
+
+### Bot Telegram et MCP
+
+Créer un bot avec BotFather, puis dans `.env` (copie de `.env.example`) définir `TELEGRAM_ENABLED=true` et `TELEGRAM_BOT_TOKEN`, et redémarrer les services. Dans Angular, ouvrir **Telegram**, générer un code et l'envoyer au bot : `/lier CODE`, puis `/credit`. `/annuler` abandonne la demande. `TELEGRAM_CHAT_ID` est facultatif : il ouvre l'assistant de gestion à ce seul chat.
+
+### Scénario de démonstration
+
+1. Se connecter avec `alice`, déposer une demande, noter la référence.
+2. Associer Telegram, déposer une seconde demande avec le bot, puis montrer qu'une conversation annulée ne crée rien.
+3. Dans une fenêtre privée, se connecter avec `conseiller` : les deux canaux apparaissent. Accepter l'une, refuser l'autre avec un motif.
+4. Revenir chez `alice` : statuts et notifications se mettent à jour en 15 secondes au plus.
+5. Filtrer le tableau de bord par période.
+6. Se connecter avec `bob` : aucune demande d'Alice n'est visible.
+
+### Tests
+
+| Portée | Commande |
+|---|---|
+| Backend | `.\mvnw.cmd -B -ntp verify` |
+| Angular | `npm --prefix frontend test -- --watch=false` |
+| Scénario complet et sécurité, bases isolées | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Credit.ps1` (après `npm ci` à la racine) |
+
+Les résultats obtenus sont dans [docs/VALIDATION.md](docs/VALIDATION.md).
+
+### Limites connues
+
+- **Kafka Streams** (statistiques des opérations) et **Spring Batch** (relevés mensuels générés) ne figurent pas dans ce dépôt. Les relevés affichés sont calculés à la demande.
+- Angular est lancé par son serveur de développement, dont le proxy `/api` mène à la Gateway.
+- `credit-service` et `notification-service` utilisent H2 sur disque, y compris avec le profil MySQL.
+- Kafka et Keycloak sont configurés pour une démonstration locale, sans TLS.
+
+---
+
+# Plateforme de gestion
 
 Application Java 21 / Spring Boot avec interface web, comptes utilisateurs, rôles, stockage persistant, gestion des clients et comptes, écritures de crédit/débit, virements internes, historique et assistant de consultation.
 
 Le démarrage normal n'ajoute aucun client, compte ou solde d'exemple. Le premier administrateur est créé par l'utilisateur à l'ouverture de la plateforme.
 
-## Démarrer
+## Démarrer la plateforme seule
+
+La plateforme fonctionne aussi sans Keycloak ni Kafka.
 
 Dans PowerShell, à la racine :
 
 ```powershell
-$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21'
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21' # Adapter au dossier installé
 .\mvnw.cmd -B -ntp verify
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Project.ps1
 ```
 
 Ouvrir **http://localhost:8888**. Renseigner son nom, son email et un mot de passe personnel d'au moins 12 caractères pour créer le premier administrateur. Aucun identifiant prédéfini n'est fourni. Les ouvertures suivantes demandent une connexion.
 
-Le script lance les six applications en arrière-plan, génère les clés locales nécessaires et attend leur santé. Les PID et journaux sont dans `.run/`. La propagation de la découverte des services peut prendre une minute supplémentaire.
+Le script lance les huit services en arrière-plan, génère les clés locales nécessaires et attend leur santé. Les PID et journaux sont dans `.run/`. La propagation de la découverte des services peut prendre une minute supplémentaire.
 
 Pour arrêter :
 
@@ -60,13 +164,15 @@ Voir [docs/SECURITE.md](docs/SECURITE.md) pour le fonctionnement et les limites 
 
 ## Données persistantes
 
-Le profil **local**, utilisé par défaut, conserve trois bases SQL H2 sur disque :
+Le profil **local**, utilisé par défaut, conserve cinq bases SQL H2 sur disque :
 
 | Fichier | Contenu |
 |---|---|
 | `.local/data/customers.mv.db` | Dossiers clients et archives |
 | `.local/data/ebank.mv.db` | Comptes, clôtures et journal financier |
-| `.local/data/identity.mv.db` | Utilisateurs, mots de passe hachés et événements d'accès |
+| `.local/data/identity.mv.db` | Utilisateurs, mots de passe hachés, événements d'accès et associations Telegram |
+| `.local/data/credits.mv.db` | Demandes de crédit, décisions et événements à publier |
+| `.local/data/notifications.mv.db` | Notifications des clients |
 
 Les clés privées et le secret interservices se trouvent dans `.local/keys/`. `.local/`, `.env`, `.run/`, `.cache/` et `node_modules/` sont exclus de Git. `APP_DATA_DIR` et `APP_KEYS_DIR` permettent de choisir d'autres emplacements. Définir `LOCAL_DB_PASSWORD` avant la création des bases si nécessaire ; un changement ultérieur nécessite de modifier le mot de passe dans la base existante.
 
@@ -90,13 +196,17 @@ Les mêmes fonctionnalités et contrôles d'accès s'appliquent. La connexion à
 | discovery-service | 8761 | Registre Eureka |
 | customer-service | 8081 | Dossiers clients |
 | ebank-service | 8082 | Comptes, écritures et virements |
-| mcp-server | 8083 | Cinq outils de lecture protégés |
+| credit-service | 18085 | Demandes de crédit, décisions, tableau de bord |
+| notification-service | 8085 | Notifications issues de Kafka |
+| mcp-server | 8083 | Cinq outils de lecture et le dépôt de crédit Telegram |
 | ai-agent-service | 8084 | Assistant et adaptateurs facultatifs Telegram/Discord |
-| gateway-service | 8888 | Plateforme, authentification, utilisateurs et routage |
+| gateway-service | 8888 | Plateforme, authentification, utilisateurs, associations Telegram et routage |
+| frontend | 4200 | Angular 22, espace client et conseiller |
+| Keycloak / Kafka | 8180 / 9092 | Identité OIDC / événements de crédit (Docker) |
 
 `security-common/` est une bibliothèque partagée, sans processus supplémentaire. Elle vérifie les signatures, rôles et identifiants interservices. Les bases métier restent séparées ; aucun module ne lit les tables d'un autre service.
 
-Versions conservées : Spring Boot 3.5.16, Spring Cloud 2025.0.3, Spring AI 1.1.8, Springdoc 2.10.1, Java 21. Les sources du sujet sont dans [docs/REFERENCES.md](docs/REFERENCES.md).
+Versions : Keycloak 26.4, Kafka 4.1.1, Angular 22, Spring Boot 3.5.16, Spring Cloud 2025.0.3, Spring AI 1.1.8, Springdoc 2.10.1, Java 21. Les sources du sujet sont dans [docs/REFERENCES.md](docs/REFERENCES.md).
 
 ### API
 
@@ -156,7 +266,7 @@ Services arrêtés :
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Backup-Data.ps1
 ```
 
-La sauvegarde copie les trois bases locales et les clés dans `.local/backups/`. Pour restaurer, arrêter les services, conserver une copie de l'état actuel, puis remettre les dossiers sauvegardés aux emplacements `APP_DATA_DIR` et `APP_KEYS_DIR`. Protéger l'accès aux sauvegardes. Pour MySQL, utiliser les outils de sauvegarde transactionnelle du serveur ; le script fourni sauvegarde les fichiers H2 locaux.
+La sauvegarde copie les bases locales et les clés dans `.local/backups/`. Pour restaurer, arrêter les services, conserver une copie de l'état actuel, puis remettre les dossiers sauvegardés aux emplacements `APP_DATA_DIR` et `APP_KEYS_DIR`. Protéger l'accès aux sauvegardes. Pour MySQL, utiliser les outils de sauvegarde transactionnelle du serveur ; le script fourni sauvegarde les fichiers H2 locaux.
 
 ## Périmètre réel livré
 

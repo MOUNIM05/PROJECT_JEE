@@ -41,7 +41,11 @@ Le service accepte le JWT interne existant. En complément, il peut valider un f
 
 Pour brancher le bot existant, associer un compte Telegram à l'identité authentifiée, conserver le brouillon de dialogue, puis autoriser un dépôt MCP pour ce client après confirmation explicite. Le relais doit obtenir un jeton éphémère ciblé sur Credit-Service et limité au canal `TELEGRAM`. Tester l'annulation avant confirmation, l'isolation entre utilisateurs Telegram et la reprise après erreur.
 
-## Étape suivante avec Kafka et Notification-Service
+**État : réalisé.** `Start-Project.ps1` renseigne `OIDC_ISSUER`, utilisé par la Gateway et par ce service (`CREDIT_OIDC_ISSUER` reste prioritaire). La Gateway relaie ici le jeton Keycloak d'origine. Le parcours Telegram est décrit dans [ARCHITECTURE.md](ARCHITECTURE.md). `POST /credits` accepte un en-tête `Idempotency-Key` de 16 à 80 caractères : la même clé et le même contenu renvoient la demande d'origine, un contenu différent donne HTTP `409`. `GET /credits` accepte `status`, `from` et `to`.
+
+## Kafka et Notification-Service
+
+**État : réalisé pour `CreditDecided`**, publié sur `credit-events` par une outbox et consommé par `notification-service`. `CreditRequested` n'est pas publié, faute de consommateur. Le plan d'origine est conservé ci-dessous.
 
 1. Définir `CreditRequested` et `CreditDecided` avec un `eventId` stable, une version de schéma, la référence, le client, le canal et l'horodatage. Utiliser la référence comme clé Kafka pour conserver l'ordre d'une demande.
 2. Écrire l'événement dans une outbox dans la transaction de création ou de décision. Publier les lignes validées, gérer les reprises et conserver le même `eventId` si une publication est répétée.

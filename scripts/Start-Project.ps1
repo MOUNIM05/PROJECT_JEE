@@ -2,6 +2,7 @@ param(
     [ValidateSet('local', 'demo', 'mysql')][string]$Profile = 'local',
     [switch]$Build,
     [switch]$DemoData,
+    [switch]$SkipEnvFile,
     [string]$DataDirectory,
     [string]$KeysDirectory,
     [ValidateSet('local','openai','demo')][string]$AiMode,
@@ -9,7 +10,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-. (Join-Path $PSScriptRoot 'Load-Env.ps1')
+if (-not $SkipEnvFile) { . (Join-Path $PSScriptRoot 'Load-Env.ps1') }
 if ($DataDirectory) { $env:APP_DATA_DIR = [IO.Path]::GetFullPath($DataDirectory) }
 if ($KeysDirectory) { $env:APP_KEYS_DIR = [IO.Path]::GetFullPath($KeysDirectory) }
 if ($AiMode) { $env:AI_MODE = $AiMode }
