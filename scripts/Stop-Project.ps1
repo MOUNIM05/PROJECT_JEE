@@ -1,9 +1,9 @@
-param([ValidateSet('all','customer-service','ebank-service','credit-service','discovery-service','gateway-service','mcp-server','ai-agent-service')][string]$Service = 'all')
+param([ValidateSet('all','customer-service','ebank-service','credit-service','notification-service','discovery-service','gateway-service','mcp-server','ai-agent-service')][string]$Service = 'all')
 $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $runPath = Join-Path $projectRoot '.run'
 if (-not (Test-Path -LiteralPath $runPath)) { return }
-$serviceNames = @('customer-service','ebank-service','credit-service','discovery-service','gateway-service','mcp-server','ai-agent-service')
+$serviceNames = @('customer-service','ebank-service','credit-service','notification-service','discovery-service','gateway-service','mcp-server','ai-agent-service')
 $states = Get-ChildItem -LiteralPath $runPath -Filter '*.json' | Where-Object { $_.BaseName -in $serviceNames }
 foreach ($file in $states) {
     if ($Service -ne 'all' -and $file.BaseName -ne $Service) { continue }
