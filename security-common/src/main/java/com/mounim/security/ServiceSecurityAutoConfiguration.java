@@ -58,6 +58,8 @@ public class ServiceSecurityAutoConfiguration {
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Suite d'une requete deja autorisee : sans cela, la fin d'un flux MCP leve un faux "Access Denied".
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/mcp", "/mcp/**").hasRole("SERVICE")
                         .requestMatchers("/accounts/audit").hasRole("ADMIN")
