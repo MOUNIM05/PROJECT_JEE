@@ -57,7 +57,7 @@ async function say(text, user = TELEGRAM_USER) {
   return replies.at(-1).text;
 }
 
-const kafka = (args, input) => execFileSync('docker', ['exec', '-i', 'ebank-kafka-1', ...args], { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
+const kafka = (args, input) => execFileSync('docker', ['exec', '-i', process.env.KAFKA_CONTAINER || 'ebank-kafka-1', ...args], { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
 
 async function call(token, method, pathname, body, base = GATEWAY) {
   const headers = {};

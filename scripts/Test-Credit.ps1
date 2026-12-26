@@ -15,10 +15,14 @@ try {
     $env:TELEGRAM_API_URL = 'http://127.0.0.1:8099'
     & (Join-Path $PSScriptRoot 'Start-Project.ps1') -DemoData -AiMode local -SkipEnvFile -DataDirectory (Join-Path $testRoot 'data') -KeysDirectory (Join-Path $testRoot 'keys')
     $ng = Join-Path $projectRoot 'frontend\node_modules\@angular\cli\bin\ng.js'
-    $angular = Start-Process node -ArgumentList ('"' + $ng + '"'), 'serve' -WorkingDirectory (Join-Path $projectRoot 'frontend') -WindowStyle Hidden -PassThru
+    $angular = Start-Process node -ArgumentList ('"' + $ng + '"'), 'serve' -WorkingDirectory (Join-Path $projectRoot 'frontend') -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput (Join-Path $projectRoot '.run\angular.log') -RedirectStandardError (Join-Path $projectRoot '.run\angular.err.log')
+    # Sortie redirigee : dans une console cachee, Angular CLI attendrait une reponse a ses questions.
+    $ready = $false
     for ($attempt = 0; $attempt -lt 90; $attempt++) {
-        try { Invoke-WebRequest 'http://localhost:4200' -UseBasicParsing -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep -Seconds 1 }
+        try { Invoke-WebRequest 'http://localhost:4200' -UseBasicParsing -TimeoutSec 2 | Out-Null; $ready = $true; break } catch { Start-Sleep -Seconds 1 }
     }
+    if (-not $ready) { throw 'Angular ne repond pas : voir .run\angular.log.' }
     & node (Join-Path $PSScriptRoot 'test-credit-e2e.cjs')
     if ($LASTEXITCODE -ne 0) { throw 'Le scenario credit a echoue.' }
 } finally {
