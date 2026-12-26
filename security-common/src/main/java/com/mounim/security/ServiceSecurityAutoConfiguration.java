@@ -61,6 +61,7 @@ public class ServiceSecurityAutoConfiguration {
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/mcp", "/mcp/**").hasRole("SERVICE")
                         .requestMatchers("/accounts/audit").hasRole("ADMIN")
+                        .requestMatchers("/accounts/my-statements", "/notifications", "/notifications/**").hasRole("CLIENT")
                         .requestMatchers(HttpMethod.GET, "/**").hasAnyRole("ADMIN", "OPERATOR", "VIEWER", "SERVICE")
                         .requestMatchers(HttpMethod.POST, "/chat").hasAnyRole("ADMIN", "OPERATOR", "VIEWER")
                         .anyRequest().hasAnyRole("ADMIN", "OPERATOR"))
