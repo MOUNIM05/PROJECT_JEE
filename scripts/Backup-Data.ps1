@@ -6,7 +6,7 @@ if (-not $DataDirectory) { $DataDirectory = if ($env:APP_DATA_DIR) { $env:APP_DA
 if (-not $KeysDirectory) { $KeysDirectory = if ($env:APP_KEYS_DIR) { $env:APP_KEYS_DIR } else { Join-Path $projectRoot '.local\keys' } }
 $DataDirectory = [IO.Path]::GetFullPath($DataDirectory)
 $KeysDirectory = [IO.Path]::GetFullPath($KeysDirectory)
-foreach ($service in @('customer-service','ebank-service','credit-service','gateway-service')) {
+foreach ($service in @('customer-service','ebank-service','credit-service','notification-service','gateway-service')) {
     $statePath = Join-Path $projectRoot ('.run\' + $service + '.json')
     if (Test-Path -LiteralPath $statePath) {
         $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json

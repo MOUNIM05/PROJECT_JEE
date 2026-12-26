@@ -59,6 +59,7 @@ public class GatewaySecurity {
                         .pathMatchers(HttpMethod.GET, "/credits/*").hasAnyRole("CLIENT", "CONSEILLER")
                         .pathMatchers(HttpMethod.PATCH, "/credits/*/accept", "/credits/*/reject").hasRole("CONSEILLER")
                         .pathMatchers("/credits", "/credits/**").denyAll()
+                        .pathMatchers("/telegram/**", "/notifications", "/notifications/**", "/accounts/my-statements").denyAll() // Reserve aux jetons Keycloak.
                         .pathMatchers(HttpMethod.GET, "/**").hasAnyRole("ADMIN", "OPERATOR", "VIEWER")
                         .pathMatchers(HttpMethod.POST, "/auth/logout", "/auth/password").authenticated()
                         .pathMatchers(HttpMethod.POST, "/chat").hasAnyRole("ADMIN", "OPERATOR", "VIEWER")

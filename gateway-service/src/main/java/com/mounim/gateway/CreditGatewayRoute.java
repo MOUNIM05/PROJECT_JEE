@@ -11,6 +11,7 @@ public class CreditGatewayRoute {
     RouteLocator creditRoutes(RouteLocatorBuilder builder) {
         return builder.routes()
                 .route("credits", route -> route.path("/credits", "/credits/**").uri("lb://credit-service"))
+                .route("notifications", route -> route.path("/notifications", "/notifications/**").uri("lb://notification-service"))
                 .build();
     }
 }

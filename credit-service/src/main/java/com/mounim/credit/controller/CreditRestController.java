@@ -33,8 +33,9 @@ public class CreditRestController {
 
     @PostMapping
     public ResponseEntity<CreditRequestResponse> create(@AuthenticationPrincipal Jwt token,
-                                                        @Valid @RequestBody CreateCreditRequest input) {
-        var result = service.create(CreditIdentity.customerId(token), input, CreditIdentity.channel(token, input.channel()));
+                                                        @Valid @RequestBody CreateCreditRequest input,
+                                                        @RequestHeader(name = "Idempotency-Key", required = false) String key) {
+        var result = service.create(CreditIdentity.customerId(token), input, CreditIdentity.channel(token, input.channel()), key);
         return ResponseEntity.created(URI.create("/credits/" + result.reference())).body(result);
     }
 
@@ -51,8 +52,12 @@ public class CreditRestController {
     }
 
     @GetMapping
-    public PagedModel<CreditRequestResponse> list(Pageable page) {
-        return new PagedModel<>(service.list(ordered(page)));
+    public PagedModel<CreditRequestResponse> list(
+            @RequestParam(required = false) CreditStatus status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            Pageable page) {
+        return new PagedModel<>(service.list(status, from, to, ordered(page)));
     }
 
     @PatchMapping("/{reference}/accept")

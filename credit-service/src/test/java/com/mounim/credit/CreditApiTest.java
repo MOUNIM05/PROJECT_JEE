@@ -2,7 +2,9 @@ package com.mounim.credit;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mounim.credit.messaging.OutboxPublisher;
 import com.mounim.credit.repository.CreditRequestRepository;
+import com.mounim.credit.repository.OutboxRepository;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -25,6 +27,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
@@ -40,6 +44,10 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -76,6 +84,7 @@ class CreditApiTest {
     @LocalServerPort int port;
     @Autowired ObjectMapper json;
     @Autowired CreditRequestRepository credits;
+    @Autowired OutboxRepository outbox;
     @MockitoBean Clock clock;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
@@ -97,6 +106,7 @@ class CreditApiTest {
     @BeforeEach
     void reset() {
         credits.deleteAll();
+        outbox.deleteAll();
         when(clock.instant()).thenReturn(DEPOSIT);
     }
 
@@ -209,6 +219,72 @@ class CreditApiTest {
         assertThat(send("GET", data, token(LOCAL_KEY, "unknown-issuer", "ebank-services", claims), null).statusCode()).isEqualTo(401);
         assertThat(send("GET", data, token(OIDC_KEY, "ebank-gateway", "ebank-services", claims), null).statusCode()).isEqualTo(401);
         assertThat(send("GET", data, token(OIDC_KEY, oidcIssuer(), "credit-service", claims), null).statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void replaysDepositsWithTheSameKeyOnlyForTheSameClient() throws Exception {
+        String key = "cle-de-demande-0001";
+        var first = json.readTree(deposit(customerToken(11L), key, VALID_REQUEST, 201));
+        assertThat(json.readTree(deposit(customerToken(11L), key, VALID_REQUEST, 201)).path("reference")).isEqualTo(first.path("reference"));
+        deposit(customerToken(11L), key, "{\"amount\":99,\"durationMonths\":12}", 409);
+        deposit(customerToken(11L), "court", VALID_REQUEST, 400);
+        assertThat(json.readTree(deposit(customerToken(22L), key, VALID_REQUEST, 201)).path("reference")).isNotEqualTo(first.path("reference"));
+        assertThat(credits.count()).isEqualTo(2);
+        var parallel = List.of(1, 2, 3, 4).stream().map(i -> http.sendAsync(keyed(customerToken(11L), "cle-concurrente-01", VALID_REQUEST),
+                HttpResponse.BodyHandlers.ofString())).toList();
+        for (var response : parallel) assertThat(response.get(20, TimeUnit.SECONDS).statusCode()).isEqualTo(201);
+        assertThat(credits.count()).isEqualTo(3);
+    }
+
+    @Test
+    void filtersTheAdvisorListByStatusAndPeriod() throws Exception {
+        String decided = create(customerToken(11L));
+        create(customerToken(22L));
+        send("PATCH", decided + "/accept", advisorToken(), "{\"reason\":\"Complet\"}");
+        for (var expected : Map.of("?status=ACCEPTEE", 1, "?status=REFUSEE", 0, "?from=2026-04-05&to=2026-04-05", 2,
+                "?from=2026-04-06", 0, "?status=EN_ATTENTE&to=2026-04-05", 1).entrySet()) {
+            var page = json.readTree(send("GET", "/credits" + expected.getKey(), advisorToken(), null).body());
+            assertThat(page.path("content")).as(expected.getKey()).hasSize(expected.getValue());
+        }
+        assertThat(send("GET", "/credits?status=INCONNU", advisorToken(), null).statusCode()).isEqualTo(400);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void storesOneEventPerDecisionAndKeepsItUntilKafkaAccepts() throws Exception {
+        String path = create(customerToken(11L));
+        assertThat(outbox.count()).isZero();
+        send("PATCH", path + "/reject", advisorToken(), "{\"reason\":\"Revenus insuffisants\"}");
+        assertThat(send("PATCH", path + "/accept", advisorToken(), "{\"reason\":\"Trop tard\"}").statusCode()).isEqualTo(409);
+        assertThat(outbox.count()).isEqualTo(1);
+        var event = outbox.findAll().getFirst();
+        var payload = json.readTree(event.getPayload());
+        assertThat(payload.path("eventId").asText()).isEqualTo(event.getEventId());
+        assertThat(payload.path("status").asText()).isEqualTo("REFUSEE");
+        assertThat(payload.path("customerId").asLong()).isEqualTo(11);
+        assertThat(payload.path("reason").asText()).isEqualTo("Revenus insuffisants");
+        assertThat(payload.path("decidedAt").asText()).isEqualTo(DEPOSIT.toString());
+
+        KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+        when(kafka.send("credit-events", event.getReference(), event.getPayload()))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("panne")), CompletableFuture.completedFuture(null));
+        var publisher = new OutboxPublisher(outbox, kafka, clock, "credit-events");
+        publisher.publishPending();
+        assertThat(outbox.findAll().getFirst().getPublishedAt()).isNull();
+        publisher.publishPending();
+        publisher.publishPending();
+        assertThat(outbox.findAll().getFirst().getPublishedAt()).isEqualTo(DEPOSIT);
+        verify(kafka, times(2)).send(any(), any(), any());
+    }
+
+    private String deposit(String auth, String key, String body, int status) throws Exception {
+        var response = http.send(keyed(auth, key, body), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).withFailMessage(response.body()).isEqualTo(status);
+        return response.body();
+    }
+
+    private HttpRequest keyed(String auth, String key, String body) {
+        return HttpRequest.newBuilder(request("POST", "/credits", auth, body), (name, value) -> true).header("Idempotency-Key", key).build();
     }
 
     private String create(String auth) throws Exception {

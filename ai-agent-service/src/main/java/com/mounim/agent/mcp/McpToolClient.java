@@ -13,10 +13,13 @@ import com.mounim.security.KeyFiles;
 import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Component
 public class McpToolClient {
+    /** Seuls ces outils sont proposes au modele de langage : l'ecriture passe par la confirmation du dialogue Telegram. */
+    private static final Set<String> READ_TOOLS = Set.of("getAllCustomers", "getCustomerById", "getCustomerAccounts", "getAccountBalance", "getAccountOperations");
     private final String serverUrl;
     private final ObjectMapper mapper;
     private McpSyncClient client;
@@ -53,7 +56,8 @@ public class McpToolClient {
     }
     public ToolCallback[] callbacks() {
         try {
-            return SyncMcpToolCallbackProvider.builder().mcpClients(connectedClient()).build().getToolCallbacks();
+            return SyncMcpToolCallbackProvider.builder().mcpClients(connectedClient())
+                    .toolFilter((connection, tool) -> READ_TOOLS.contains(tool.name())).build().getToolCallbacks();
         } catch (RuntimeException exception) {
             close();
             throw new IllegalStateException("Outils MCP indisponibles ; nouvelle connexion au prochain appel.");
