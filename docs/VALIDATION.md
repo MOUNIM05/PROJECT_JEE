@@ -1,3 +1,64 @@
+# Validation de la suite complète — 26 décembre 2026
+
+Exécutée sur `feature/yasmine` après intégration de `main` (32a8b86). Bases isolées, données fictives.
+
+## Compilation et tests automatisés
+
+| Commande | Résultat |
+|---|---|
+| `.\mvnw.cmd -B -ntp clean verify` | BUILD SUCCESS, 62 tests, 0 échec (discovery 1, customer 7, ebank 12, credit 12, notification 2, mcp 3, ai-agent 17, gateway 8) |
+| `npm --prefix frontend test -- --watch=false` | 6 tests réussis |
+| `npm --prefix frontend run build` | Réussi |
+
+## Les 13 tests demandés
+
+`scripts/Test-Credit.ps1` : Chrome, Angular, les 8 services, Keycloak et Kafka réels. **Seule l'API Telegram est simulée**, faute de jeton de bot.
+
+| N° | Exigence | Résultat | Preuve vérifiée |
+|---:|---|---|---|
+| 1 | Connexion CLIENT | Réussi | Connexion Keycloak d'`alice`, arrivée dans l'espace client |
+| 2 | Connexion CONSEILLER | Réussi | Arrivée sur le tableau de bord |
+| 3 | Dépôt depuis Angular | Réussi | Référence `CR-…` retournée |
+| 4 | Dépôt depuis Telegram | Réussi, API simulée | Association, dialogue, `OUI`, MCP, référence `CR-…` |
+| 5 | Affichage côté conseiller | Réussi | Les deux canaux sont listés |
+| 6 | Acceptation et refus | Réussi | Une seconde décision reçoit 409 |
+| 7 | Statut dans l'espace client | Réussi | Statuts et motif affichés |
+| 8 | Statistiques du tableau de bord | Réussi | Compteurs, délai moyen, filtre par période |
+| 9 | Isolation entre clients | Réussi | `bob` reçoit 404 sur la demande d'`alice`, aussi sur le port direct ; notifications et relevés séparés |
+| 10 | API conseiller interdites au client | Réussi | 403 avec jeton CLIENT, 401 sans jeton ou avec jeton falsifié, par la Gateway et en direct ; dépôt interdit au conseiller |
+| 11 | Conversation Telegram interrompue | Réussi, API simulée | Même nombre de demandes avant et après |
+| 12 | Notifications non dupliquées | Réussi | 4 événements rejoués dans Kafka, toujours 2 notifications |
+| 13 | Kafka et Spring Batch | **Kafka réussi ; Spring Batch non testable** | `credit-events` consommé sans retard. Spring Batch et Kafka Streams n'existent dans aucune branche |
+
+Aussi réussis : relevé personnel, affichage à 375 px sans débordement, déconnexion.
+
+## Non-régression de l'existant
+
+| Commande | Résultat |
+|---|---|
+| `python credit-service/src/test/e2e/credit_smoke.py` | Réussi : dépôt, isolation, décisions, doublons, persistance après redémarrage |
+| `scripts/Test-Project.ps1` | Réussi : 21 vérifications navigateur, puis 4 de conservation des données après redémarrage |
+
+## Erreurs constatées et corrigées
+
+- `main` ne se construisait plus : deux dépendances sans version dans `pom.xml` et un `SecurityConfig` de `customer-service` sans `package` ni `import`. Cette configuration est maintenant limitée à ses deux préfixes, sinon elle entrerait en conflit avec `security-common`. Aucune route n'existe encore derrière ces préfixes.
+- `mcp-server` journalisait un faux `Access Denied` à la fin des flux MCP. Zéro erreur après correction.
+- `Test-Credit.ps1` ne démarrait pas Angular dans une console cachée.
+- `test-secure-ui.cjs` lisait l'état du menu mobile avant sa fermeture. Le test attend désormais jusqu'à 3 s ; l'interface était correcte. Il cherchait aussi un bouton « Clôturer » que l'interface nomme « Supprimer ».
+- Menu Angular mal réparti sur téléphone.
+
+## Défaut mineur connu
+
+Dans la plateforme de gestion, le détail d'un compte clôturé affiche « Service clients indisponible » : l'API ne renvoie plus le propriétaire d'un compte clôturé (404). Aucune donnée n'est perdue.
+
+## Non vérifié
+
+Bot Telegram réel, bot Discord réel, fournisseur OpenAI réel, MySQL, Spring Batch, Kafka Streams.
+
+---
+
+# Historique : plateforme de gestion
+
 # Bilan de validation — 9 décembre 2026
 
 ## Compilation et tests Maven exécutés avant l'ajout de la plateforme

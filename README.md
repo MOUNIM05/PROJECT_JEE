@@ -31,7 +31,7 @@ Ouvrir **http://localhost:4200**. Pour arrêter : Ctrl+C pour Angular, `scripts\
 | `bob` | CLIENT | 2 |
 | `conseiller` | CONSEILLER | aucun |
 
-Les mots de passe sont générés sur votre machine par `Start-Infra.ps1`, dans `.local/demo-accounts.json`, qui contient aussi celui de la console Keycloak (`admin`, http://localhost:8180). Ce fichier est ignoré par Git. Le supprimer sans recréer le volume Keycloak rend la console inaccessible.
+Les mots de passe sont générés sur votre machine par `Start-Infra.ps1`, dans `.local/demo-accounts.json`, qui contient aussi celui de la console Keycloak (`admin`, http://localhost:8180). Ce fichier est ignoré par Git. Le supprimer sans recréer le volume Keycloak rend la console inaccessible. Dans une nouvelle copie du projet sur la même machine, recopier ce fichier, ou effacer les anciennes données avec `docker compose down -v`.
 
 ### Configuration Keycloak
 
@@ -96,6 +96,7 @@ Les résultats obtenus sont dans [docs/VALIDATION.md](docs/VALIDATION.md).
 - **Kafka Streams** (statistiques des opérations) et **Spring Batch** (relevés mensuels générés) ne figurent pas dans ce dépôt. Les relevés affichés sont calculés à la demande.
 - Angular est lancé par son serveur de développement, dont le proxy `/api` mène à la Gateway.
 - `credit-service` et `notification-service` utilisent H2 sur disque, y compris avec le profil MySQL.
+- `keycloak/docker-compose.yml` est une ancienne configuration de développement sur le même port 8180 : ne pas la lancer en même temps que `Start-Infra.ps1`.
 - Kafka et Keycloak sont configurés pour une démonstration locale, sans TLS.
 
 ---
