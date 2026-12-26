@@ -80,4 +80,4 @@ th { color: var(--muted); font-size: .85rem; }
 .welcome { max-width: 36rem; padding: 3rem 0; }
 .welcome h1 { font-size: 2.1rem; }
 .welcome p { font-size: 1.1rem; }
-@media (max-width: 40rem) { .topbar nav { order: 1; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; } .topbar nav a { white-space: nowrap; } .identity { width: auto; margin: 0 0 0 auto; } .actions > * { flex: 1 1 100%; text-align: center; } }
+@media (max-width: 40rem) { .topbar { gap: .5rem; } .topbar nav { order: 1; flex: 1 0 100%; } .identity { gap: .5rem; } .identity button { padding: .4rem .6rem; } .actions > * { flex: 1 1 100%; text-align: center; } }
