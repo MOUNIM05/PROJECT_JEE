@@ -22,6 +22,9 @@ public class BankAccount {
     // Identifiant distant : aucune relation JPA avec customer-service.
     @Column(nullable = false)
     private Long customerId;
+    private Instant closedAt;
+    @Column(length = 254)
+    private String closedBy;
 
     public BankAccount(String id, AccountType type, Long customerId) {
         this.id = id;

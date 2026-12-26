@@ -4,13 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#143c3c">
-  <meta name="description" content="Ebank — votre espace de gestion bancaire de démonstration.">
+  <meta name="description" content="Ebank — votre plateforme de gestion bancaire, avec comptes utilisateurs et suivi des opérations.">
   <title>Ebank — Votre espace bancaire</title>
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/access.css">
   <script type="module" src="/assets/app.js"></script>
 </head>
-<body>
+<body class="auth-locked">
+  <section id="auth-screen" class="auth-screen" aria-label="Connexion à Ebank"><div class="initial-loading"><span class="spinner"></span>Ouverture de votre espace sécurisé…</div></section>
   <a class="skip-link" href="#main">Aller au contenu</a>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
@@ -41,13 +43,15 @@
   <div class="sidebar-shade" data-action="close-menu"></div>
   <aside class="sidebar" aria-label="Navigation principale">
     <a class="brand" href="#/dashboard" aria-label="Ebank, tableau de bord"><span class="brand-mark"><i></i><i></i><i></i></span>ebank<span class="brand-dot">.</span></a>
-    <div class="workspace"><span class="workspace-avatar">E</span><div><strong>Espace de gestion</strong><small>Banque de démonstration</small></div><span class="workspace-dot"></span></div>
+    <div class="workspace"><span class="workspace-avatar">E</span><div><strong>Espace de gestion</strong><small>Gestion bancaire</small></div><span class="workspace-dot"></span></div>
     <div class="nav-label">VOTRE ESPACE</div>
     <nav>
       <a href="#/dashboard" data-nav="dashboard"><svg class="icon"><use href="#i-grid"/></svg>Tableau de bord</a>
       <a href="#/clients" data-nav="clients"><svg class="icon"><use href="#i-users"/></svg>Clients<span id="nav-customer-count" class="nav-count">—</span></a>
       <a href="#/comptes" data-nav="comptes"><svg class="icon"><use href="#i-wallet"/></svg>Comptes</a>
       <a href="#/operations" data-nav="operations"><svg class="icon"><use href="#i-swap"/></svg>Opérations</a>
+      <a href="#/utilisateurs" data-nav="utilisateurs" data-admin hidden><svg class="icon"><use href="#i-users"/></svg>Utilisateurs</a>
+      <a href="#/journal" data-nav="journal" data-admin hidden><svg class="icon"><use href="#i-shield"/></svg>Journal d’activité</a>
     </nav>
     <div class="sidebar-assistant"><span class="assistant-orb"><svg class="icon"><use href="#i-spark"/></svg></span><strong>Un coup de main ?</strong><p>Votre assistant retrouve les informations pour vous.</p><button class="assistant-link" data-action="chat">Ouvrir l’assistant <svg class="icon"><use href="#i-arrow"/></svg></button></div>
     <div class="sidebar-bottom"><span class="connection-dot" id="connection-dot"></span><span id="connection-label">Connexion en cours</span><span class="version">v1.0</span></div>
@@ -56,14 +60,14 @@
     <header class="topbar">
       <button class="icon-button mobile-menu" data-action="menu" aria-label="Ouvrir le menu" aria-expanded="false"><svg class="icon"><use href="#i-menu"/></svg></button>
       <div class="breadcrumb">Votre espace <span>/</span> <strong id="breadcrumb-title">Tableau de bord</strong></div>
-      <div class="topbar-end"><div class="demo-badge"><span></span>Mode démo</div><span class="topbar-divider"></span><div class="profile-avatar" title="Espace de démonstration">EB</div></div>
+      <div class="topbar-end"><div class="demo-badge" id="environment-badge"><span></span>Espace sécurisé</div><span class="topbar-divider"></span><button class="profile-avatar" id="profile-button" data-action="profile" aria-label="Mon compte">EB</button><button class="icon-button" data-action="logout" aria-label="Se déconnecter" title="Se déconnecter"><svg class="icon"><use href="#i-arrow"/></svg></button></div>
     </header>
     <main id="main" tabindex="-1">
       <div id="page-heading"></div>
       <div class="toolbar"><label class="search-box"><svg class="icon"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Rechercher un client, un compte…" aria-label="Rechercher dans la page" autocomplete="off"><kbd>/</kbd></label><div class="toolbar-end"><span id="last-updated" class="muted small"></span><button class="icon-button" data-action="refresh" aria-label="Actualiser les données" title="Actualiser"><svg class="icon"><use href="#i-refresh"/></svg></button></div></div>
       <div id="global-error" role="alert"></div>
       <div id="view" aria-busy="true"><div class="initial-loading"><span class="spinner"></span>Votre espace se prépare…</div></div>
-      <footer class="page-footer"><span>© <span id="year"></span> Ebank. Un espace pour voir plus clair.</span><span><svg class="icon"><use href="#i-shield"/></svg>Données et opérations fictives</span></footer>
+      <footer class="page-footer"><span>© <span id="year"></span> Ebank. Un espace pour voir plus clair.</span><span><svg class="icon"><use href="#i-shield"/></svg>Données conservées · Accès contrôlé</span></footer>
     </main>
   </div>
   <button class="floating-assistant" data-action="chat" aria-label="Ouvrir l’assistant bancaire"><svg class="icon"><use href="#i-spark"/></svg></button>
@@ -73,7 +77,7 @@
     <div class="chat-context"><label for="chat-account">Compte à consulter</label><select id="chat-account"><option value="">Aucun compte sélectionné</option></select><div class="chat-context-row"><span>Consultation uniquement</span><label>Langue <select id="chat-language" aria-label="Langue de l’assistant"><option value="fr">Français</option><option value="en">English</option></select></label></div></div>
     <div id="chat-messages" class="chat-messages" role="log" aria-live="polite"><div class="chat-message assistant"><div class="message-label">ASSISTANT EBANK</div><p>Bonjour ! Je peux retrouver vos clients, consulter un solde ou afficher les dernières opérations. Comment puis-je vous aider ?</p></div></div>
     <div class="chat-suggestions"><button data-action="suggest" data-message="Affiche la liste des clients">Mes clients</button><button data-action="suggest" data-message="Quel est le solde de ce compte ?">Consulter le solde</button><button data-action="suggest" data-message="Affiche les dernières opérations de ce compte">Dernières opérations</button></div>
-    <form id="chat-form" class="chat-compose"><label class="sr-only" for="chat-input">Votre question</label><textarea id="chat-input" rows="2" maxlength="2000" placeholder="Posez votre question…" required></textarea><button class="send-button" type="submit" aria-label="Envoyer la question"><svg class="icon"><use href="#i-send"/></svg></button></form><p class="chat-disclaimer">Les réponses concernent uniquement les données fictives du projet.</p>
+    <form id="chat-form" class="chat-compose"><label class="sr-only" for="chat-input">Votre question</label><textarea id="chat-input" rows="2" maxlength="2000" placeholder="Posez votre question…" required></textarea><button class="send-button" type="submit" aria-label="Envoyer la question"><svg class="icon"><use href="#i-send"/></svg></button></form><p class="chat-disclaimer">Consultation des données enregistrées. Aucune opération depuis l’assistant.</p>
   </dialog>
   <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 </body>

@@ -18,6 +18,6 @@
       <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
     </dependency>
   </dependencies></dependencyManagement>
-  <modules><module>customer-service</module><module>ebank-service</module><module>discovery-service</module><module>gateway-service</module><module>mcp-server</module><module>ai-agent-service</module></modules>
+  <modules><module>security-common</module><module>customer-service</module><module>ebank-service</module><module>credit-service</module><module>notification-service</module><module>discovery-service</module><module>gateway-service</module><module>mcp-server</module><module>ai-agent-service</module></modules>
   <build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>
 </project>

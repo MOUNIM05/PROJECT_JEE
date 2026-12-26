@@ -17,6 +17,7 @@ public class Customer {
     private String name;
     @Column(nullable = false, length = 254)
     private String email;
+    private java.time.Instant archivedAt;
 
     public Customer(String name, String email) {
         this.name = name;

@@ -41,3 +41,7 @@ build/
 *.log
 *.pid
 __pycache__/
+node_modules/
+.local/
+*.mv.db
+*.trace.db

@@ -7,7 +7,7 @@ import static org.mockito.Mockito.mock;
 class BotConfigurationTest {
     @Test void enabledBotsRequireTheirConfiguration() {
         var chat = mock(ChatService.class);
-        assertThatThrownBy(() -> new TelegramBot(chat, "", "")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> new TelegramBot(chat, null, "", "", "http://localhost")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> new DiscordBot(chat, "", "")).isInstanceOf(IllegalStateException.class);
     }
     @Test void respectsMessageSizeLimit() {

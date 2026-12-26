@@ -8,6 +8,8 @@ import org.springframework.dao.PessimisticLockingFailureException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    ProblemDetail duplicate(Exception exception) { return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Demande deja enregistree ou conflit de donnees. Actualisez l'historique avant de reessayer."); }
     @ExceptionHandler(BankingException.class)
     ProblemDetail banking(BankingException exception) {
         return ProblemDetail.forStatusAndDetail(exception.getStatus(), exception.getMessage());

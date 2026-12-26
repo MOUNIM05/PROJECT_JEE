@@ -15,9 +15,10 @@ import java.util.Locale;
 public class CustomerService {
     private final CustomerRepository repository;
     public CustomerService(CustomerRepository repository) { this.repository = repository; }
-    public List<Customer> findAll() { return repository.findAll(Sort.by("id")); }
+    public List<Customer> findAll() { return findAll(false); }
+    public List<Customer> findAll(boolean includeArchived) { return repository.findAll(Sort.by("id")).stream().filter(item -> includeArchived || item.getArchivedAt() == null).toList(); }
     public Customer findById(Long id) {
-        return repository.findById(id).orElseThrow(() -> new CustomerNotFoundException(id));
+        return repository.findById(id).filter(item -> item.getArchivedAt() == null).orElseThrow(() -> new CustomerNotFoundException(id));
     }
     @Transactional
     public Customer create(CustomerRequest request) {
@@ -35,6 +36,8 @@ public class CustomerService {
         return repository.save(customer);
     }
     @Transactional
-    public void delete(Long id) { repository.delete(findById(id)); }
+    public void delete(Long id) { findById(id).setArchivedAt(java.time.Instant.now()); }
+    @Transactional
+    public Customer restore(Long id) { var item = repository.findById(id).orElseThrow(() -> new CustomerNotFoundException(id)); item.setArchivedAt(null); return item; }
     private String normalizeEmail(String email) { return email.strip().toLowerCase(Locale.ROOT); }
 }

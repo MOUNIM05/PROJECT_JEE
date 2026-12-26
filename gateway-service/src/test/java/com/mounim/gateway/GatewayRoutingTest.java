@@ -11,7 +11,7 @@ import org.springframework.test.context.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "eureka.client.enabled=false")
+        properties = {"eureka.client.enabled=false", "app.security.enabled=false", "spring.datasource.url=jdbc:h2:mem:gateway_routes"})
 class GatewayRoutingTest {
     static final HttpServer backend = startBackend();
     @Autowired TestRestTemplate http;

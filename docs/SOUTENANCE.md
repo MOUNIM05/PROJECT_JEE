@@ -1,5 +1,7 @@
 # Guide de soutenance
 
+La plateforme graphique est disponible sur **http://localhost:8888** : commencer la démonstration par cette adresse. Le [guide de la plateforme](PLATEFORME.md) propose un parcours client → compte → crédit/débit → historique → assistant. Les fichiers HTML/CSS/JavaScript sont distribués par la Gateway et appellent les mêmes API que Swagger et Postman, sans serveur frontend supplémentaire.
+
 ## 1. Présentation en deux minutes
 
 « J'ai développé une banque de démonstration composée de six applications Spring Boot indépendantes. Customer-Service gère les clients et EBank-Service les comptes et opérations fictives. Ils possèdent chacun leur propre base. OpenFeign permet au service bancaire de consulter les clients par HTTP. Eureka référence les services et la Gateway fournit un point d'entrée commun. Un serveur MCP expose cinq outils de lecture, utilisés par un agent qui répond en français et en anglais. Le mode local fonctionne sans clé API ; le mode OpenAI utilise Spring AI. Telegram et Discord réutilisent le même service de conversation. »

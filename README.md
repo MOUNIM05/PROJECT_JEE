@@ -1,273 +1,165 @@
-# PROJECT_JEE — Banque fictive en microservices
+# Ebank — Plateforme de gestion bancaire
 
-Projet pédagogique Java 21 : gestion de clients, comptes et opérations bancaires simulées, communication résiliente entre services et assistant connecté aux API par MCP.
+Application Java 21 / Spring Boot avec interface web, comptes utilisateurs, rôles, stockage persistant, gestion des clients et comptes, écritures de crédit/débit, virements internes, historique et assistant de consultation.
 
-Le projet initial Customer-Service a été conservé dans `customer-service/`. La racine actuelle est le parent Maven `jee-ebank-project` ; il n'est pas nécessaire de renommer le dossier du workspace.
+Le démarrage normal n'ajoute aucun client, compte ou solde d'exemple. Le premier administrateur est créé par l'utilisateur à l'ouverture de la plateforme.
 
-## Architecture
+## Démarrer
 
-```mermaid
-flowchart LR
-    U[Swagger / Postman / client HTTP] --> G[Gateway :8888]
-    G --> C[Customer-Service :8081]
-    G --> B[EBank-Service :8082]
-    G --> A[AI-Agent-Service :8084]
-    B -->|OpenFeign + Circuit Breaker| C
-    C --> CD[(customer_db)]
-    B --> BD[(ebank_db)]
-    T[Telegram facultatif] --> A
-    D[Discord facultatif] --> A
-    A -->|MCP HTTP Streamable| M[MCP Server :8083]
-    M -->|GET uniquement| C
-    M -->|GET uniquement| B
-    E[Eureka :8761] -. découverte .-> G
-    E -. découverte .-> B
-    E -. découverte .-> M
-```
-
-Les cinq applications clientes s'enregistrent dans Eureka. Les bases sont séparées et les modules s'exécutent dans des processus distincts. En mode demo, chaque service métier utilise sa propre base H2 en mémoire. Le mode mysql utilise `customer_db` et `ebank_db`.
-
-```text
-./
-├── pom.xml                 Parent Maven, versions communes
-├── customer-service/       CRUD des clients existant complété
-├── ebank-service/          Comptes, crédits/débits, historique, Feign, résilience
-├── discovery-service/      Serveur Eureka
-├── gateway-service/        Routes dynamiques par noms de services
-├── mcp-server/             Cinq outils de consultation
-├── ai-agent-service/       Chat français/anglais, modes demo/OpenAI, bots
-├── docs/                   Soutenance, configuration SQL et validation
-├── postman/                Collection de 35 requêtes
-├── scripts/                Lancement, arrêt et scénario HTTP complet
-└── .env.example            Configuration sans secret
-```
-
-## Versions et références officielles
-
-| Technologie | Version choisie |
-|---|---|
-| Java | 21 |
-| Spring Boot | 3.5.16 |
-| Spring Cloud | 2025.0.3 |
-| Spring AI | 1.1.8 |
-| Springdoc OpenAPI | 2.10.1 |
-| Maven Wrapper fourni | 3.10.1 |
-| Persistance | Spring Data JPA, Hibernate, MySQL ou H2 |
-| Autres | OpenFeign, Resilience4J, Eureka, Gateway WebFlux, Lombok |
-
-Compatibilité vérifiée le 2 décembre 2026 dans les documentations officielles :
-
-- [Spring Boot 3.5 : prérequis Java et Maven](https://docs.spring.io/spring-boot/3.5/system-requirements.html).
-- [Spring Cloud : matrice Boot 3.5 / Cloud 2025.0](https://spring.io/projects/spring-cloud/) et [publication 2025.0.3](https://spring.io/blog/2026/06/11/spring-cloud-2025-0-3-aka-northfields-has-been-released/).
-- [Spring AI : matrice AI 1.1 / Boot 3.5](https://github.com/spring-projects/spring-ai) et [documentation 1.1](https://docs.spring.io/spring-ai/reference/1.1/index.html).
-- [Springdoc : matrice Boot 3.5 / Springdoc 2.x](https://springdoc.org/v2/faq.html).
-- [MCP serveur HTTP Streamable](https://docs.spring.io/spring-ai/reference/1.1/api/mcp/mcp-streamable-http-server-boot-starter-docs.html) et [MCP client](https://docs.spring.io/spring-ai/reference/1.1/api/mcp/mcp-client-boot-starter-docs.html).
-- [OpenFeign](https://docs.spring.io/spring-cloud-openfeign/reference/4.3/spring-cloud-openfeign.html) et [Gateway 4.3](https://docs.spring.io/spring-cloud-gateway/reference/4.3/spring-cloud-gateway-server-webflux.html).
-
-La version Boot 4.2 du squelette initial a été alignée sur cette combinaison compatible pour limiter la complexité pédagogique. La matrice officielle marque désormais Cloud 2025.0 en fin de support communautaire : cette base sert à la démonstration demandée et ne constitue pas un choix de déploiement bancaire en production.
-
-Les cinq vidéos fournies n'ont pas pu être consultées depuis l'environnement de travail. Leur contenu n'a pas été inventé ; l'implémentation suit les consignes écrites du sujet. Liens conservés dans [docs/REFERENCES.md](docs/REFERENCES.md).
-
-## Démarrage rapide sous Windows
-
-Depuis la racine du projet, dans PowerShell :
+Dans PowerShell, à la racine :
 
 ```powershell
-$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21' # Adapter si votre JDK est ailleurs
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21'
 .\mvnw.cmd -B -ntp verify
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Project.ps1
 ```
 
-Sans clé API, sans MySQL et sans token, l'ensemble fonctionne en mode demo. Les scripts lancent les JVM en arrière-plan, attendent leur état UP et enregistrent leurs PID et logs dans `.run/`, ignoré par Git. Le téléchargement initial des dépendances exige un accès aux dépôts Maven. `.mvn/maven.config` place le cache de dépendances dans `.cache/repository/`, également ignoré.
+Ouvrir **http://localhost:8888**. Renseigner son nom, son email et un mot de passe personnel d'au moins 12 caractères pour créer le premier administrateur. Aucun identifiant prédéfini n'est fourni. Les ouvertures suivantes demandent une connexion.
 
-Ordre de démarrage : Eureka → Customer-Service → EBank-Service → MCP Server → AI Agent → Gateway. Attendre la propagation Eureka, parfois jusqu'à une minute.
+Le script lance les six applications en arrière-plan, génère les clés locales nécessaires et attend leur santé. Les PID et journaux sont dans `.run/`. La propagation de la découverte des services peut prendre une minute supplémentaire.
 
-| Interface | Adresse |
-|---|---|
-| Eureka | http://localhost:8761 |
-| Swagger clients | http://localhost:8081/swagger-ui/index.html |
-| Swagger banque | http://localhost:8082/swagger-ui/index.html |
-| Swagger agent | http://localhost:8084/swagger-ui/index.html |
-| API Gateway | http://localhost:8888 |
-| MCP HTTP Streamable | http://localhost:8083/mcp |
-| Santé de chaque service | `/actuator/health` sur son port |
-
-Pour arrêter les processus lancés par le projet :
+Pour arrêter :
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Stop-Project.ps1
 ```
 
-**Sous Windows, arrêter les services avant de recompiler les JAR** : une JVM ouverte peut empêcher Maven de remplacer son archive. Le script d'arrêt vérifie le nom du processus, son heure de démarrage et le chemin du JAR attendu pour éviter d'arrêter un autre programme.
+Arrêter avant de reconstruire les JAR sous Windows. Les utilisateurs et données sont conservés lors d'un arrêt ou redémarrage ; une reconnexion est nécessaire après le redémarrage de la Gateway.
 
-Alternative IntelliJ : ouvrir le `pom.xml` racine comme projet Maven, sélectionner le JDK 21 et exécuter les six classes `*Application` dans cet ordre. Les fichiers `.env` ne sont pas automatiquement chargés par Spring Boot : renseigner les variables dans les configurations IntelliJ, ou utiliser les scripts fournis.
+## Fonctionnalités
 
-## Données de démonstration
+| Espace | Fonctions |
+|---|---|
+| Tableau de bord | Soldes et répartition calculés sur les comptes actifs, derniers mouvements |
+| Clients | Création, modification, recherche, archivage et réactivation |
+| Comptes | Ouverture à solde nul, type courant/épargne, propriétaire vérifié via Feign, filtres, clôture |
+| Opérations | Crédit, débit, libellé, virements atomiques entre comptes, protection contre les doubles envois |
+| Historique | Pagination, export CSV avec références/auteurs, consultation après clôture |
+| Assistant | Consultation des clients, comptes, soldes et opérations via MCP ; français/anglais |
+| Utilisateurs | Création, attribution des rôles, activation/désactivation, réinitialisation du mot de passe |
+| Journal d'activité | Écritures financières et événements d'accès, réservé aux administrateurs |
+| Mon compte | Changement de mot de passe et déconnexion |
 
-- Client 1 : Alice Demo, `alice@example.test`.
-- Client 2 : Bob Demo, `bob@example.test`.
-- `DEMO-CURRENT-1` : client 1, CURRENT, 1 000,00 MAD.
-- `DEMO-SAVING-1` : client 1, SAVING, 2 500,00 MAD.
-- `DEMO-CURRENT-2` : client 2, CURRENT, 500,00 MAD.
+L'interface s'adapte au téléphone. Le menu devient escamotable, Échap ferme les dialogues et `/` ouvre la recherche. Les erreurs du serveur restent visibles dans les formulaires.
 
-Chaque solde initial possède une opération CREDIT correspondante. Les comptes créés par l'API commencent à zéro et reçoivent un UUID. Les bases H2 sont perdues au redémarrage ; les identifiants ci-dessus sont ceux du jeu demo initial. Tous les services écoutent par défaut sur `127.0.0.1`.
+## Rôles et sécurité
 
-## Configuration MySQL
+| Rôle | Autorisations |
+|---|---|
+| Administrateur | Gestion métier, utilisateurs et journaux |
+| Gestionnaire | Gestion des clients/comptes et écritures ; aucune administration des accès |
+| Lecture seule | Consultation et assistant ; écritures refusées par les API |
 
-1. Démarrer votre serveur MySQL.
-2. Exécuter [docs/mysql-init.sql](docs/mysql-init.sql) avec un compte administrateur.
-3. Créer un utilisateur local via MySQL Workbench et lui accorder les droits sur les deux bases.
-4. Copier `.env.example` vers `.env` et renseigner les deux utilisateurs et mots de passe.
-5. Lancer le profil mysql :
+Les mots de passe sont hachés avec BCrypt. Une session personnelle utilise un cookie HttpOnly et SameSite Strict, avec expiration après 30 minutes d'inactivité. Les écritures et la connexion exigent une protection CSRF. Cinq échecs de connexion verrouillent temporairement le compte pendant cinq minutes.
+
+Un changement de rôle, de mot de passe ou de statut invalide les sessions existantes de l'utilisateur. Le dernier administrateur actif ne peut pas être désactivé ou rétrogradé.
+
+Les API métier vérifient des JWT RSA de courte durée, signés par la Gateway. Une requête directe sans authentification sur 8081/8082/8084 est refusée. Le secret des échanges interservices n'autorise que la lecture et le protocole MCP. Il ne permet pas de créditer un compte. Les cookies de session ne sont pas transmis aux services métier.
+
+Voir [docs/SECURITE.md](docs/SECURITE.md) pour le fonctionnement et les limites de déploiement.
+
+## Données persistantes
+
+Le profil **local**, utilisé par défaut, conserve trois bases SQL H2 sur disque :
+
+| Fichier | Contenu |
+|---|---|
+| `.local/data/customers.mv.db` | Dossiers clients et archives |
+| `.local/data/ebank.mv.db` | Comptes, clôtures et journal financier |
+| `.local/data/identity.mv.db` | Utilisateurs, mots de passe hachés et événements d'accès |
+
+Les clés privées et le secret interservices se trouvent dans `.local/keys/`. `.local/`, `.env`, `.run/`, `.cache/` et `node_modules/` sont exclus de Git. `APP_DATA_DIR` et `APP_KEYS_DIR` permettent de choisir d'autres emplacements. Définir `LOCAL_DB_PASSWORD` avant la création des bases si nécessaire ; un changement ultérieur nécessite de modifier le mot de passe dans la base existante.
+
+Un compte à solde non nul ne peut pas être clôturé. Après clôture, aucune nouvelle écriture n'est autorisée ; son historique et les auteurs restent consultables. L'archivage d'un client conserve son dossier et son identifiant.
+
+### MySQL
+
+Exécuter [docs/mysql-init.sql](docs/mysql-init.sql), créer un utilisateur ayant les droits sur `customer_db`, `ebank_db` et `identity_db`, puis renseigner les trois configurations dans `.env` à partir de `.env.example`.
 
 ```powershell
-Copy-Item .env.example .env # Une seule fois, puis éditer ce fichier local
+Copy-Item .env.example .env # Une seule fois, puis renseigner les valeurs locales
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Project.ps1 -Profile mysql
 ```
 
-La propriété `spring.jpa.hibernate.ddl-auto=update` crée/met à jour les tables pour cet exercice. Des migrations versionnées seraient préférables pour une application déployée. Chaque service ne lit que sa base.
+Les mêmes fonctionnalités et contrôles d'accès s'appliquent. La connexion à un serveur MySQL personnel demande ses identifiants ; elle n'est pas déclarée vérifiée dans cet environnement. Ne pas pointer une base de production existante vers `ddl-auto=update` sans migration et sauvegarde adaptées.
 
-Le profil mysql ne peuple pas les tables par défaut. Créer les clients et comptes via l'API. `DEMO_SEED=true` peut peupler deux bases de démonstration entièrement vides ; les comptes préchargés supposent alors que les clients créés ont les identifiants 1 et 2. Ne pas l'utiliser sur des données existantes. Les tests automatiques utilisent H2 ; la connexion à votre MySQL demande vos identifiants locaux.
+## Architecture
 
-## Variables d'environnement
+| Application | Port | Responsabilité |
+|---|---:|---|
+| discovery-service | 8761 | Registre Eureka |
+| customer-service | 8081 | Dossiers clients |
+| ebank-service | 8082 | Comptes, écritures et virements |
+| mcp-server | 8083 | Cinq outils de lecture protégés |
+| ai-agent-service | 8084 | Assistant et adaptateurs facultatifs Telegram/Discord |
+| gateway-service | 8888 | Plateforme, authentification, utilisateurs et routage |
 
-| Variable | Valeur par défaut / usage |
-|---|---|
-| `AI_MODE` | `demo` ; choisir `openai` pour le modèle distant |
-| `OPENAI_API_KEY` | Absente en demo ; obligatoire en mode openai |
-| `OPENAI_MODEL` | `gpt-4o-mini`, à adapter aux modèles disponibles sur votre compte |
-| `MCP_SERVER_URL` | `http://localhost:8083` |
-| `EUREKA_URL` | `http://localhost:8761/eureka/` |
-| `CUSTOMER_SERVICE_URL`, `EBANK_SERVICE_URL` | Vides : résolution Eureka ; URL directe facultative pour le dépannage |
-| `CUSTOMER_DB_URL`, `EBANK_DB_URL` | URLs de `customer_db` et `ebank_db` |
-| `CUSTOMER_DB_USERNAME`, `EBANK_DB_USERNAME` | `ebank` |
-| `CUSTOMER_DB_PASSWORD`, `EBANK_DB_PASSWORD` | Obligatoires pour votre configuration MySQL |
-| `DEMO_SEED` | `false` pour mysql ; le profil demo l'active |
-| `SERVER_ADDRESS`, `SERVICE_IP` | `127.0.0.1` |
-| `TELEGRAM_ENABLED`, `DISCORD_ENABLED` | `false` |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Requis seulement si Telegram est activé |
-| `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID` | Requis seulement si Discord est activé |
+`security-common/` est une bibliothèque partagée, sans processus supplémentaire. Elle vérifie les signatures, rôles et identifiants interservices. Les bases métier restent séparées ; aucun module ne lit les tables d'un autre service.
 
-Les scripts lisent `.env` au format `KEY=VALUE` sans exécuter son contenu. Ce fichier est ignoré par Git. Ne jamais placer une vraie clé dans un exemple, une collection Postman ou un commit.
+Versions conservées : Spring Boot 3.5.16, Spring Cloud 2025.0.3, Spring AI 1.1.8, Springdoc 2.10.1, Java 21. Les sources du sujet sont dans [docs/REFERENCES.md](docs/REFERENCES.md).
 
-## Endpoints
+### API
 
-Les routes métier ci-dessous sont accessibles directement et via la Gateway, avec le même chemin.
+Les routes `/customers`, `/accounts` et `/chat` passent par la session de la Gateway. Les actions principales sont :
 
-| Méthode | Chemin | Effet |
+| Méthode | Route | Usage |
 |---|---|---|
-| GET | `/customers` | Liste des clients |
-| GET | `/customers/{id}` | Un client |
-| POST | `/customers` | Création : `{"name":"Demo","email":"demo@example.test"}` |
-| PUT | `/customers/{id}` | Modification du nom et de l'email |
-| DELETE | `/customers/{id}` | Suppression d'un client |
-| GET | `/accounts` | Liste des comptes ; filtre facultatif `?customerId=1` |
-| GET | `/accounts/{id}` | Détails du compte |
-| POST | `/accounts` | Création : `{"type":"CURRENT","customerId":1}` |
-| PUT | `/accounts/{id}` | Modification : `{"type":"SAVING"}` |
-| DELETE | `/accounts/{id}` | Suppression si solde nul |
-| GET | `/accounts/{id}/balance` | Solde simulé en MAD |
-| GET | `/accounts/{id}/operations` | Historique ; `?page=0&size=20`, taille 1 à 100 |
-| POST | `/accounts/{id}/credit` | Crédit simulé : `{"amount":100.00}` |
-| POST | `/accounts/{id}/debit` | Débit simulé : `{"amount":25.00}` |
-| GET | `/accounts/{id}/owner` | Propriétaire récupéré par OpenFeign |
-| POST | `/chat` | Conversation en français/anglais |
+| GET | `/auth/state` | État de connexion et jeton CSRF |
+| POST | `/auth/setup` | Premier administrateur, une seule fois |
+| POST | `/auth/login` | Connexion avec formulaire URL-encoded |
+| POST | `/auth/logout` | Déconnexion |
+| GET/POST/PUT | `/auth/users`, `/auth/users/{id}` | Utilisateurs, administrateur uniquement |
+| POST | `/auth/password` | Changer son mot de passe |
+| GET/POST/PUT/DELETE | `/customers`, `/customers/{id}` | Clients ; DELETE archive le dossier |
+| POST | `/customers/{id}/restore` | Réactiver un dossier |
+| GET/POST/PUT/DELETE | `/accounts`, `/accounts/{id}` | Comptes ; DELETE clôture un compte à zéro |
+| POST | `/accounts/{id}/credit`, `/accounts/{id}/debit` | Écriture avec `Idempotency-Key` |
+| POST | `/accounts/transfers` | Virement interne avec `Idempotency-Key` |
+| GET | `/accounts/{id}/operations` | Historique paginé, conservé après clôture |
+| GET | `/accounts/audit`, `/auth/audit` | Journaux administrateur |
+| POST | `/chat` | Consultation via les vrais outils MCP |
 
-Swagger décrit automatiquement ces API. Les endpoints Actuator sont consultés sur les ports directs : le port 8082 expose également `/actuator/circuitbreakers`, `/actuator/circuitbreakerevents` et `/actuator/metrics`.
+`?includeArchived=true` et `?includeClosed=true` donnent accès aux dossiers historiques. Les schémas OpenAPI sont disponibles avec une session connectée sur `/openapi/customers`, `/openapi/bank` et `/openapi/agent`.
 
-Un JSON invalide ou un montant incorrect reçoit 400, une ressource absente 404, un conflit d'email ou de solde 409. La création d'un compte reçoit 503 si son propriétaire ne peut pas être vérifié. Les erreurs structurées utilisent `ProblemDetail`.
+Une écriture financière nécessite un en-tête `Idempotency-Key` de 16 à 80 caractères. Réutiliser la même clé avec le même contenu retourne l'écriture existante ; un contenu différent est refusé. La plateforme gère ces clés automatiquement. Un virement débite et crédite dans une seule transaction, avec un ordre de verrouillage stable.
 
-## OpenFeign et résilience
+## Assistant
 
-`CustomerClient` décrit l'appel HTTP vers Customer-Service ; son nom est résolu par Eureka et Spring Cloud LoadBalancer. Le DTO Customer du service bancaire est indépendant de l'entité JPA du service client. Une relation JPA existe uniquement entre BankOperation et BankAccount, dans la même base.
+Le mode **local** répond aux intentions clients/comptes/soldes/opérations sans fournisseur externe et consulte les données enregistrées via MCP. Il ne génère aucune écriture. Ce mode est déterministe, avec un périmètre de questions limité.
 
-Le circuit breaker `customerService` observe quatre appels, avec seuil d'échec de 50 %, attente de 10 secondes et deux appels autorisés en HALF_OPEN. Les timeouts Feign sont de 1 s pour la connexion et 1,5 s pour la lecture. Les retries sont désactivés. Un client absent en 404 n'est pas comptabilisé comme panne d'infrastructure.
+Pour un modèle distant, définir `AI_MODE=openai` et `OPENAI_API_KEY` dans `.env`, puis redémarrer l'agent. `OPENAI_MODEL` choisit le modèle. Les tests utilisent des réponses du fournisseur simulées, sans appel facturé. Telegram et Discord restent facultatifs et exigent leurs propres tokens et chats/salons autorisés.
 
-En cas de panne, `/owner` répond avec `status=UNAVAILABLE`, `customer=null` et un message explicite. Il ne fabrique ni propriétaire ni solde. Les comptes et leurs soldes restent consultables. Un client supprimé produit NOT_FOUND ; aucune suppression distribuée en cascade n'est implémentée.
-
-Scénario manuel : arrêter uniquement Customer-Service, appeler quatre à six fois `/accounts/DEMO-CURRENT-1/owner`, observer l'état OPEN et consulter le solde. Relancer le service, attendre dix secondes et deux appels réussis : retour à CLOSED.
+## Vérifications
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Stop-Project.ps1 -Service customer-service
-# Appeler /owner plusieurs fois sur http://localhost:8082
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Project.ps1 -Service customer-service
-```
-
-## MCP et assistant
-
-Le serveur publie uniquement `getAllCustomers`, `getCustomerById`, `getCustomerAccounts`, `getAccountBalance` et `getAccountOperations`. Ce dernier retourne les vingt opérations les plus récentes au maximum. Les descriptions et schémas proviennent de `@Tool` et `@ToolParam`.
-
-```mermaid
-sequenceDiagram
-    participant U as Client
-    participant A as AI Agent
-    participant L as Modèle OpenAI (mode openai)
-    participant M as Serveur MCP
-    participant B as API métier
-    U->>A: POST /chat
-    A->>L: Question + outils disponibles
-    L-->>A: Demande d'appel d'outil
-    A->>M: tools/call
-    M->>B: GET des données fictives
-    B-->>M: Données ou erreur explicite
-    M-->>A: Résultat de l'outil
-    A->>L: Résultat observé
-    L-->>A: Réponse français/anglais
-    A-->>U: Réponse
-```
-
-En mode demo, une détection d'intention déterministe remplace le modèle. Elle appelle le même serveur MCP et restitue les données réelles de la démonstration. Ses intentions sont limitées aux clients, comptes d'un client, soldes et opérations. En mode openai, Spring AI ChatClient transmet les outils au modèle et exécute ses appels via MCP. Le prompt exige les outils pour les réponses factuelles et interdit d'inventer des valeurs ; le modèle reste probabiliste.
-
-L'agent peut démarrer avant MCP : la connexion est initialisée au premier appel. Il n'a pas de mémoire conversationnelle. Pour « ce compte », transmettre `accountId` ; sans identifiant, le mode demo demande une précision.
-
-```powershell
-Invoke-RestMethod -Uri http://localhost:8888/chat -Method Post -ContentType 'application/json; charset=utf-8' -Body '{"message":"Quels sont les comptes du client 1 ?","language":"fr"}'
-Invoke-RestMethod -Uri http://localhost:8888/chat -Method Post -ContentType 'application/json; charset=utf-8' -Body '{"message":"What is the balance?","language":"en","accountId":"DEMO-CURRENT-1"}'
-```
-
-Pour OpenAI, définir `AI_MODE=openai` et `OPENAI_API_KEY` dans l'environnement ou `.env`, puis redémarrer l'agent. Aucun appel OpenAI réel n'est effectué lors des tests locaux. Le test `OpenAiToolCallingTest` simule les réponses HTTP du fournisseur et vérifie la boucle demande d'outil → exécution → réponse.
-
-## Telegram et Discord facultatifs
-
-Les deux adaptateurs sont hébergés dans AI-Agent-Service et injectent le même `ChatService` que `/chat`. Ils ne créent pas de serveur IA séparé et restent désactivés sans configuration.
-
-- Telegram : créer un bot de démonstration, renseigner token et identifiant du chat autorisé, puis `TELEGRAM_ENABLED=true`. Le bot utilise `getUpdates` ; aucun webhook ne doit être actif. Envoyer un nouveau message après son démarrage.
-- Discord : configurer un bot avec accès au salon de démonstration, lecture de l'historique, envoi des messages et accès au contenu des messages. Renseigner token et identifiant du salon, puis `DISCORD_ENABLED=true`. Envoyer `!bank List customers` ou `!bank Quel est le solde DEMO-CURRENT-1 ?`.
-
-Le polling HTTP garde l'implémentation courte. Les messages déjà présents au démarrage sont ignorés ; les messages produits par les bots et les commandes vides sont ignorés. Les réponses Discord désactivent les mentions. Les tokens ne sont pas journalisés. Les adaptateurs n'offrent que les consultations fictives du chatbot.
-
-Références : [Telegram Bot API](https://core.telegram.org/bots/api), [Discord Message Resource](https://docs.discord.com/developers/resources/message). Les échanges sont testés avec des serveurs HTTP simulés ; l'envoi vers de vrais comptes nécessite vos tokens et n'a pas été testé.
-
-## Tests et collection Postman
-
-```powershell
-# Arrêter d'abord les JVM lancées par les scripts
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Stop-Project.ps1
+# Services arrêtés
 .\mvnw.cmd -B -ntp verify
 
-# Lancer ensuite les six vrais services pour le scénario complet
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Project.ps1
-python -u scripts\smoke_test.py --resilience
+# Tests navigateur dans des bases séparées, avec arrêt/redémarrage
+npm ci --cache .cache/npm --offline=false
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Project.ps1
 ```
 
-Les tests Maven couvrent CRUD, validation, unicité, solde insuffisant, concurrence sur les soldes, Feign HTTP, timeout, circuit breaker, Eureka, routage Gateway, protocole MCP réel, réponses de l'agent, boucle Spring AI et bots HTTP simulés. Ils ne requièrent ni MySQL ni secrets.
+Node.js 20+ et Chrome/Edge sont nécessaires uniquement pour les tests navigateur. L'application elle-même ne demande aucun processus npm. `Test-Project.ps1` refuse de démarrer si le projet tourne déjà ; il utilise un répertoire distinct dans `.run/`, crée ses utilisateurs de test et vérifie la persistance après redémarrage. Il arrête ensuite cette instance de test.
 
-Le script smoke vérifie les cinq enregistrements Eureka, attend que les trois routes Gateway répondent, puis contrôle la chaîne complète via les applications lancées. Avec `--resilience`, il arrête et relance uniquement le Customer-Service suivi dans `.run/`. Ses résultats locaux sont enregistrés dans `.run/smoke-results.json`. Le redémarrage H2 efface ses clients temporaires, ce qui est attendu.
+Les résultats effectivement obtenus sont dans [docs/VALIDATION.md](docs/VALIDATION.md). Le guide utilisateur est dans [docs/PLATEFORME.md](docs/PLATEFORME.md).
 
-Importer [postman/JEE-EBank.postman_collection.json](postman/JEE-EBank.postman_collection.json), puis exécuter les dossiers 01 à 05 dans l'ordre. Les variables de client et compte sont renseignées automatiquement ; le dernier dossier nettoie les données créées. Le dossier 06 est un scénario manuel de panne, ignoré par défaut : définir `resilienceScenario=true`, arrêter Customer-Service, répéter le premier appel quatre à six fois, puis observer le circuit. Le désactiver ensuite.
+### Postman
 
-La collection a été vérifiée comme JSON contenant 35 requêtes. Newman n'était pas disponible dans le cache npm hors ligne de cet environnement ; son exécution n'est donc pas déclarée réussie. Le détail des vérifications réellement exécutées et des limites figure dans [docs/VALIDATION.md](docs/VALIDATION.md).
+Importer [la collection](postman/JEE-EBank.postman_collection.json). Créer d'abord son administrateur dans la plateforme, puis renseigner `authEmail` et `authPassword` **localement dans Postman**. Exécuter les dossiers dans l'ordre : connexion/CSRF, clients, comptes et virement, assistant, schémas puis clôture/archivage et déconnexion. Les 43 requêtes utilisent la Gateway. Aucun mot de passe réel ne doit être enregistré dans le fichier versionné.
 
-## Git et progression
+## Sauvegarder et restaurer
 
-Les premiers commits existaient déjà à la reprise. Aucun historique artificiel n'a été reconstitué et aucun push n'a été exécuté. Les nouvelles étapes validées sont signalées dans la conversation avec « Fais le commit » et un message précis. Enregistrer chaque étape au moment où elle est terminée.
-
-Pour enregistrer la finalisation (corrections de l'agent, attente des routes Gateway, tests et documentation) :
+Services arrêtés :
 
 ```powershell
-git add README.md docs postman scripts/smoke_test.py
-git add ai-agent-service/src/main/java/com/mounim/agent/bot/TelegramBot.java ai-agent-service/src/main/java/com/mounim/agent/mcp/McpToolClient.java ai-agent-service/src/test/java/com/mounim/agent/bot/BotPollingTest.java
-git commit -m "fix: finalize agent recovery, smoke checks and documentation"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Backup-Data.ps1
 ```
 
-Le guide [docs/SOUTENANCE.md](docs/SOUTENANCE.md) explique les classes, annotations, choix techniques et questions possibles du professeur. [docs/ENVIRONNEMENT.md](docs/ENVIRONNEMENT.md) décrit les difficultés rencontrées et leurs solutions.
+La sauvegarde copie les trois bases locales et les clés dans `.local/backups/`. Pour restaurer, arrêter les services, conserver une copie de l'état actuel, puis remettre les dossiers sauvegardés aux emplacements `APP_DATA_DIR` et `APP_KEYS_DIR`. Protéger l'accès aux sauvegardes. Pour MySQL, utiliser les outils de sauvegarde transactionnelle du serveur ; le script fourni sauvegarde les fichiers H2 locaux.
+
+## Périmètre réel livré
+
+Cette version est une application de gestion avec utilisateurs, écritures conservées et contrôles d'accès. Les virements sont internes à son propre registre. Aucun prestataire bancaire externe n'est connecté : encaissements ou paiements sur de vrais comptes bancaires nécessitent un établissement/prestataire, ses API et ses autorisations.
+
+Le lancement livré écoute sur `127.0.0.1`. Une exposition Internet doit prévoir HTTPS, `COOKIE_SECURE=true`, un code d'installation `APP_SETUP_TOKEN`, une gestion des secrets et des sauvegardes, des migrations SQL versionnées et une revue de sécurité adaptée. La session de cette version est hébergée dans une Gateway unique.

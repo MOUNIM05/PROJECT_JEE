@@ -1,6 +1,6 @@
 # Bilan de validation — 9 décembre 2026
 
-## Compilation et tests Maven exécutés
+## Compilation et tests Maven exécutés avant l'ajout de la plateforme
 
 Commande depuis la racine : `./mvnw.cmd -B -ntp verify`, avec Java 21 et les services préalablement arrêtés.
 
@@ -19,6 +19,14 @@ Résultat : **BUILD SUCCESS pour le parent et les six microservices**, avec gén
 La dernière vérification complète, exécutée le 9 décembre 2026, est enregistrée localement dans `.cache/final-verify.log`. Elle inclut les corrections Telegram et de reconnexion MCP, ainsi que le test de reprise du polling Telegram : un premier appel HTTP en échec ne provoque pas de réponse aux anciens messages ; le bot traite ensuite les nouveaux messages et avance son offset sans les rejouer.
 
 Les rapports détaillés se trouvent dans `<module>/target/surefire-reports/`. Ces fichiers générés sont exclus de Git. Les tests du fournisseur OpenAI et des bots utilisent des réponses HTTP simulées, sans clé ni token réels.
+
+## Ajout de la plateforme web
+
+La plateforme est servie sur http://localhost:8888 et utilise les API réelles via la Gateway. Après son ajout, `./mvnw.cmd -B -ntp -pl gateway-service -am verify` a réussi avec **2 tests Gateway** : routage des trois services et distribution de la page HTML, du JavaScript, du CSS et du favicon. La trace est dans `.cache/platform-verify.log`. Les rapports Maven actuels totalisent donc **31 tests réussis** : les 30 de la vérification initiale, avec le test Gateway supplémentaire validé séparément.
+
+Le scénario `npm run test:ui` a réussi avec **14 vérifications dans Chrome** : tableau de bord, création/modification/recherche de clients, email en doublon, création/filtrage/modification d'un compte et vérification du propriétaire, crédit/débit exacts, débit refusé sans modification de l'historique, validation du montant, historique et export CSV, assistant avec vrai MCP, pagination, service clients rendu indisponible puis rétabli côté navigateur, interface mobile et suppression confirmée des seules données de test.
+
+Les captures ordinateur/téléphone et le rapport détaillé sont dans `.run/ui/`. Aucune erreur JavaScript n'a été détectée pendant ce scénario. Node.js et Playwright servent uniquement à ces tests : l'utilisation normale de la plateforme ne dépend pas de npm.
 
 ## Parcours sur les six applications réelles
 

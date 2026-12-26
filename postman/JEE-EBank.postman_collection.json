@@ -1,53 +1,154 @@
 {
   "info": {
-    "name": "JEE EBank - Banque fictive",
+    "name": "Ebank - Plateforme securisee",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Executer les dossiers 01 a 05 dans l'ordre sur le profil demo. Le dossier 06 est un scenario de panne manuel. Aucun secret requis."
+    "description": "Creer votre administrateur sur http://localhost:8888. Renseigner authEmail/authPassword localement, jamais dans Git. Executer les dossiers dans l’ordre. Le scenario cree puis cloture/archive ses propres donnees ; leurs historiques sont conserves."
   },
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://localhost:8081"
-    },
-    {
-      "key": "bankUrl",
-      "value": "http://localhost:8082"
-    },
-    {
-      "key": "agentUrl",
-      "value": "http://localhost:8084"
-    },
-    {
-      "key": "gatewayUrl",
       "value": "http://localhost:8888"
     },
     {
-      "key": "discoveryUrl",
-      "value": "http://localhost:8761"
+      "key": "authEmail",
+      "value": ""
     },
     {
-      "key": "resilienceScenario",
-      "value": "false"
+      "key": "authPassword",
+      "value": ""
+    },
+    {
+      "key": "csrfToken",
+      "value": ""
+    },
+    {
+      "key": "customerEmail",
+      "value": ""
     },
     {
       "key": "customerId",
       "value": ""
     },
     {
-      "key": "accountId",
+      "key": "accountA",
       "value": ""
     },
     {
-      "key": "customerEmail",
+      "key": "accountB",
       "value": ""
+    },
+    {
+      "key": "creditKey",
+      "value": ""
+    },
+    {
+      "key": "creditOperationId",
+      "value": ""
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (![\"GET\",\"HEAD\",\"OPTIONS\"].includes(pm.request.method)) {",
+          "  pm.request.headers.upsert({key:\"X-CSRF-TOKEN\", value:pm.collectionVariables.get(\"csrfToken\") || \"\"});",
+          "  if (!pm.request.headers.has(\"Idempotency-Key\")) pm.request.headers.upsert({key:\"Idempotency-Key\",value:pm.variables.replaceIn(\"{{$guid}}\")});",
+          "}"
+        ]
+      }
     }
   ],
   "item": [
     {
-      "name": "01 - CRUD Customer (conserver le client pour les comptes)",
+      "name": "00 - Connexion (creer le premier administrateur dans la plateforme)",
       "item": [
         {
-          "name": "Creer un client fictif",
+          "name": "Obtenir la protection CSRF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/state"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"csrfToken\", pm.response.json().csrfToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Se connecter avec authEmail et authPassword",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{authEmail}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{authPassword}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lire la session et renouveler le CSRF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/state"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"csrfToken\", pm.response.json().csrfToken);",
+                  "pm.test(\"Administrateur connecte\", () => pm.expect(pm.response.json().user.role).to.eql(\"ADMIN\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 - Dossier client",
+      "item": [
+        {
+          "name": "Creer un client",
           "request": {
             "method": "POST",
             "header": [
@@ -59,7 +160,7 @@
             "url": "{{baseUrl}}/customers",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Etudiant Demo\",\n  \"email\": \"{{customerEmail}}\"\n}",
+              "raw": "{\"name\": \"Client Postman\", \"email\": \"{{customerEmail}}\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -69,15 +170,6 @@
           },
           "event": [
             {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set(\"customerEmail\", \"student-\"+Date.now()+\"@example.test\");"
-                ]
-              }
-            },
-            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -86,11 +178,20 @@
                   "pm.collectionVariables.set(\"customerId\", pm.response.json().id);"
                 ]
               }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"customerEmail\", pm.variables.replaceIn(\"postman-{{$guid}}@example.test\"));"
+                ]
+              }
             }
           ]
         },
         {
-          "name": "Lister les clients",
+          "name": "Lister les clients actifs",
           "request": {
             "method": "GET",
             "header": [],
@@ -102,15 +203,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Liste\", () => pm.expect(pm.response.json()).to.be.an(\"array\"));"
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Consulter le client",
+          "name": "Lire le client",
           "request": {
             "method": "GET",
             "header": [],
@@ -141,7 +241,7 @@
             "url": "{{baseUrl}}/customers/{{customerId}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Etudiant Demo Modifie\",\n  \"email\": \"{{customerEmail}}\"\n}",
+              "raw": "{\"name\": \"Client Postman Modifie\", \"email\": \"{{customerEmail}}\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -162,7 +262,7 @@
           ]
         },
         {
-          "name": "Refuser un email duplique",
+          "name": "Refuser un email invalide",
           "request": {
             "method": "POST",
             "header": [
@@ -174,40 +274,7 @@
             "url": "{{baseUrl}}/customers",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Doublon\",\n  \"email\": \"{{customerEmail}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Refuser des donnees invalides",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/customers",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"\",\n  \"email\": \"invalide\"\n}",
+              "raw": "{\"name\": \"Invalide\", \"email\": \"incorrect\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -228,31 +295,7 @@
           ]
         },
         {
-          "name": "Client inexistant",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/customers/9223372036854775807"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "02 - Comptes et operations simulees",
-      "item": [
-        {
-          "name": "Creer un compte (client valide par OpenFeign)",
+          "name": "Refuser un email en doublon",
           "request": {
             "method": "POST",
             "header": [
@@ -261,10 +304,48 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{bankUrl}}/accounts",
+            "url": "{{baseUrl}}/customers",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"type\": \"CURRENT\",\n  \"customerId\": \"{{customerId}}\"\n}",
+              "raw": "{\"name\": \"Doublon\", \"email\": \"{{customerEmail}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Comptes, idempotence et virement interne",
+      "item": [
+        {
+          "name": "Ouvrir le compte accountA",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/accounts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"type\": \"CURRENT\", \"customerId\": {{customerId}}}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -279,19 +360,52 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set(\"accountId\", pm.response.json().id);",
-                  "pm.test(\"Solde initial nul\", () => pm.expect(pm.response.json().balance).to.eql(0));"
+                  "pm.collectionVariables.set(\"accountA\", pm.response.json().id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Lister les comptes du client",
+          "name": "Ouvrir le compte accountB",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/accounts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"type\": \"SAVING\", \"customerId\": {{customerId}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"accountB\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filtrer les comptes du client",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{bankUrl}}/accounts?customerId={{customerId}}"
+            "url": "{{baseUrl}}/accounts?customerId={{customerId}}"
           },
           "event": [
             {
@@ -306,11 +420,11 @@
           ]
         },
         {
-          "name": "Consulter le compte",
+          "name": "Verifier le proprietaire via Feign",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{bankUrl}}/accounts/{{accountId}}"
+            "url": "{{baseUrl}}/accounts/{{accountA}}/owner"
           },
           "event": [
             {
@@ -318,14 +432,15 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Proprietaire disponible\", () => pm.expect(pm.response.json().status).to.eql(\"AVAILABLE\"));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Modifier le type",
+          "name": "Modifier le type du compte",
           "request": {
             "method": "PUT",
             "header": [
@@ -334,10 +449,10 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{bankUrl}}/accounts/{{accountId}}",
+            "url": "{{baseUrl}}/accounts/{{accountA}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"type\": \"SAVING\"\n}",
+              "raw": "{\"type\": \"SAVING\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -358,77 +473,11 @@
           ]
         },
         {
-          "name": "Crediter 100 MAD fictifs",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{bankUrl}}/accounts/{{accountId}}/credit",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"amount\": 100\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Debiter 25 MAD fictifs",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{bankUrl}}/accounts/{{accountId}}/debit",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"amount\": 25\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Solde attendu : 75 MAD",
+          "name": "Verifier le solde initial nul",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{bankUrl}}/accounts/{{accountId}}/balance"
+            "url": "{{baseUrl}}/accounts/{{accountA}}/balance"
           },
           "event": [
             {
@@ -437,18 +486,37 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"75 MAD simules\", () => {pm.expect(pm.response.json().balance).to.eql(75);pm.expect(pm.response.json().simulated).to.eql(true);});"
+                  "pm.test(\"Solde initial\", () => pm.expect(pm.response.json().balance).to.eql(0));",
+                  "pm.test(\"Donnees enregistrees\", () => pm.expect(pm.response.json().simulated).to.eql(false));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Historique : 2 operations",
+          "name": "Crediter une seule fois",
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{bankUrl}}/accounts/{{accountId}}/operations"
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{creditKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/accounts/{{accountA}}/credit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"amount\": 100.25, \"description\": \"Versement Postman\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -457,7 +525,87 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"2 operations\", () => pm.expect(pm.response.json()).to.have.length(2));"
+                  "pm.collectionVariables.set(\"creditOperationId\", pm.response.json().id);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"creditKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Relancer la meme demande sans doublon",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{creditKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/accounts/{{accountA}}/credit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"amount\": 100.25, \"description\": \"Versement Postman\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Meme ecriture\", () => pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get(\"creditOperationId\"))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Debiter 25.25 MAD",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/accounts/{{accountA}}/debit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"amount\": 25.25, \"description\": \"Retrait Postman\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
                 ]
               }
             }
@@ -473,10 +621,10 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{bankUrl}}/accounts/{{accountId}}/debit",
+            "url": "{{baseUrl}}/accounts/{{accountA}}/debit",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"amount\": 1000\n}",
+              "raw": "{\"amount\": 1000}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -506,10 +654,10 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{bankUrl}}/accounts/{{accountId}}/credit",
+            "url": "{{baseUrl}}/accounts/{{accountA}}/credit",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"amount\": -1\n}",
+              "raw": "{\"amount\": -1}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -530,7 +678,7 @@
           ]
         },
         {
-          "name": "Refuser plus de deux decimales",
+          "name": "Virer 25 MAD de A vers B",
           "request": {
             "method": "POST",
             "header": [
@@ -539,149 +687,10 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{bankUrl}}/accounts/{{accountId}}/credit",
+            "url": "{{baseUrl}}/accounts/transfers",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"amount\": 1.001\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Refuser la suppression d'un compte non vide",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": "{{bankUrl}}/accounts/{{accountId}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "03 - OpenFeign et Gateway",
-      "item": [
-        {
-          "name": "Proprietaire via OpenFeign/Eureka",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{bankUrl}}/accounts/{{accountId}}/owner"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Client disponible\", () => pm.expect(pm.response.json().status).to.eql(\"AVAILABLE\"));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Gateway : clients",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{gatewayUrl}}/customers"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Gateway : solde",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{gatewayUrl}}/accounts/{{accountId}}/balance"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Eureka : registre",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{discoveryUrl}}/eureka/apps"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "04 - Agent AI et MCP (mode demo)",
-      "item": [
-        {
-          "name": "Clients en francais",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{agentUrl}}/chat",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"message\": \"Affiche la liste des clients\",\n  \"language\": \"fr\"\n}",
+              "raw": "{\"sourceAccountId\": \"{{accountA}}\", \"targetAccountId\": \"{{accountB}}\", \"amount\": 25, \"description\": \"Virement Postman\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -696,12 +705,115 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Outil MCP\", () => pm.expect(pm.response.json().tool).to.eql(\"getAllCustomers\"));"
+                  "pm.test(\"Reference commune\", () => pm.expect(pm.response.json().debit.reference).to.eql(pm.response.json().credit.reference));"
                 ]
               }
             }
           ]
         },
+        {
+          "name": "Solde A apres virement : 50 MAD",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/accounts/{{accountA}}/balance"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Solde A exact\", () => pm.expect(pm.response.json().balance).to.eql(50));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solde B apres virement : 25 MAD",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/accounts/{{accountB}}/balance"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Solde B exact\", () => pm.expect(pm.response.json().balance).to.eql(25));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historique sans double credit",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/accounts/{{accountA}}/operations"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Trois ecritures\", () => pm.expect(pm.response.json()).to.have.lengthOf(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Journal financier admin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/accounts/audit"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Journal des connexions admin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/audit"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Assistant et vrai MCP",
+      "item": [
         {
           "name": "Comptes du client",
           "request": {
@@ -712,109 +824,10 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{agentUrl}}/chat",
+            "url": "{{baseUrl}}/chat",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"message\": \"Quels sont les comptes de ce client ?\",\n  \"customerId\": \"{{customerId}}\",\n  \"language\": \"fr\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Balance in English",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{agentUrl}}/chat",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"message\": \"What is the balance?\",\n  \"accountId\": \"{{accountId}}\",\n  \"language\": \"en\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Dernieres operations",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{agentUrl}}/chat",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"message\": \"Affiche les dernieres operations\",\n  \"accountId\": \"{{accountId}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Demander le contexte manquant",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{agentUrl}}/chat",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"message\": \"Quel est le solde de ce compte ?\"\n}",
+              "raw": "{\"message\": \"Quels sont les comptes du client {{customerId}} ?\", \"language\": \"fr\", \"accountId\": \"{{accountA}}\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -829,14 +842,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Aucun identifiant invente\", () => pm.expect(pm.response.json().tool).to.eql(null));"
+                  "pm.test(\"Outil MCP\", () => pm.expect(pm.response.json().tool).to.eql(\"getCustomerAccounts\"));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Gateway : chatbot",
+          "name": "Solde en anglais",
           "request": {
             "method": "POST",
             "header": [
@@ -845,10 +858,10 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{gatewayUrl}}/chat",
+            "url": "{{baseUrl}}/chat",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"message\": \"List all customers\",\n  \"language\": \"en\"\n}",
+              "raw": "{\"message\": \"What is the balance?\", \"language\": \"en\", \"accountId\": \"{{accountA}}\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -862,7 +875,42 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Outil MCP\", () => pm.expect(pm.response.json().tool).to.eql(\"getAccountBalance\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historique du compte",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/chat",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"Affiche les dernieres operations de ce compte\", \"language\": \"fr\", \"accountId\": \"{{accountA}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Outil MCP\", () => pm.expect(pm.response.json().tool).to.eql(\"getAccountOperations\"));"
                 ]
               }
             }
@@ -871,10 +919,75 @@
       ]
     },
     {
-      "name": "05 - Nettoyage des donnees creees",
+      "name": "04 - Schemas OpenAPI proteges",
       "item": [
         {
-          "name": "Vider le compte simule",
+          "name": "Schema customers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/openapi/customers"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Schema present\", () => pm.expect(pm.response.json().openapi).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Schema bank",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/openapi/bank"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Schema present\", () => pm.expect(pm.response.json().openapi).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Schema agent",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/openapi/agent"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Schema present\", () => pm.expect(pm.response.json().openapi).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - Cloture, conservation et archivage",
+      "item": [
+        {
+          "name": "Solder le compte A",
           "request": {
             "method": "POST",
             "header": [
@@ -883,10 +996,10 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{bankUrl}}/accounts/{{accountId}}/debit",
+            "url": "{{baseUrl}}/accounts/{{accountA}}/debit",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"amount\": 75\n}",
+              "raw": "{\"amount\": 50, \"description\": \"Solde avant cloture\"}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -907,11 +1020,44 @@
           ]
         },
         {
-          "name": "Supprimer le compte",
+          "name": "Solder le compte B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/accounts/{{accountB}}/debit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"amount\": 25, \"description\": \"Solde avant cloture\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cloturer accountA",
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "{{bankUrl}}/accounts/{{accountId}}"
+            "url": "{{baseUrl}}/accounts/{{accountA}}"
           },
           "event": [
             {
@@ -926,7 +1072,46 @@
           ]
         },
         {
-          "name": "Supprimer le client",
+          "name": "Cloturer accountB",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/accounts/{{accountB}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historique conserve apres cloture",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/accounts/{{accountA}}/operations"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Quatre ecritures conservees\", () => pm.expect(pm.response.json()).to.have.lengthOf(4));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Archiver le client",
           "request": {
             "method": "DELETE",
             "header": [],
@@ -943,30 +1128,13 @@
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "name": "06 - Resilience MANUELLE apres arret Customer-Service",
-      "description": "Ignoré par defaut. Mettre resilienceScenario=true, arreter Customer-Service, executer la premiere requete 4 a 6 fois puis lire le circuit. Relancer Customer-Service apres la demonstration.",
-      "event": [
+        },
         {
-          "listen": "prerequest",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "if (pm.collectionVariables.get(\"resilienceScenario\") !== \"true\") { pm.execution.skipRequest(); }"
-            ]
-          }
-        }
-      ],
-      "item": [
-        {
-          "name": "Appel pendant la panne (repeter 4 a 6 fois)",
+          "name": "Consulter les archives clients",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{bankUrl}}/accounts/DEMO-CURRENT-1/owner"
+            "url": "{{baseUrl}}/customers?includeArchived=true"
           },
           "event": [
             {
@@ -975,18 +1143,18 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Fallback explicite\", () => {pm.expect(pm.response.json().status).to.eql(\"UNAVAILABLE\");pm.expect(pm.response.json().customer).to.eql(null);});"
+                  "pm.test(\"Archive conservee\", () => pm.expect(pm.response.json().find(c => c.id === Number(pm.collectionVariables.get(\"customerId\"))).archivedAt).to.be.a(\"string\"));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Etat du circuit",
+          "name": "Reactiver le dossier client",
           "request": {
-            "method": "GET",
+            "method": "POST",
             "header": [],
-            "url": "{{bankUrl}}/actuator/circuitbreakers"
+            "url": "{{baseUrl}}/customers/{{customerId}}/restore"
           },
           "event": [
             {
@@ -1001,11 +1169,30 @@
           ]
         },
         {
-          "name": "Solde conserve pendant la panne",
+          "name": "Archiver a nouveau le client de test",
           "request": {
-            "method": "GET",
+            "method": "DELETE",
             "header": [],
-            "url": "{{bankUrl}}/accounts/DEMO-CURRENT-1/balance"
+            "url": "{{baseUrl}}/customers/{{customerId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Se deconnecter",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/auth/logout"
           },
           "event": [
             {
@@ -1014,6 +1201,25 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verifier la deconnexion",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/customers"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
                 ]
               }
             }

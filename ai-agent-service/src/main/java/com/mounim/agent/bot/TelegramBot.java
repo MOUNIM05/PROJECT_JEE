@@ -20,21 +20,26 @@ public class TelegramBot {
     private final RestClient api;
     private final ChatService chat;
     private final String chatId;
+    private final CreditConversation credits;
     // Un offset negatif selectionne seulement la fin de la file initiale.
     private long offset = -1;
     private boolean initialized;
 
     @Autowired
-    public TelegramBot(ChatService chat, @Value("${app.telegram.token}") String token,
-                       @Value("${app.telegram.chat-id}") String chatId) {
-        if (token.isBlank() || chatId.isBlank()) throw new IllegalStateException("Telegram actif : token et chat-id requis.");
-        this.chat = chat; this.chatId = chatId;
+    public TelegramBot(ChatService chat, CreditConversation credits, @Value("${app.telegram.token}") String token,
+                       @Value("${app.telegram.chat-id}") String chatId, @Value("${app.telegram.api-url}") String apiUrl) {
+        // chat-id facultatif : sans lui, l'assistant de gestion reste ferme et seul le parcours client repond.
+        if (token.isBlank()) throw new IllegalStateException("Telegram actif : token requis.");
+        this.chat = chat; this.chatId = chatId; this.credits = credits;
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3000); factory.setReadTimeout(5000);
-        this.api = RestClient.builder().baseUrl("https://api.telegram.org/bot" + token).requestFactory(factory).build();
+        this.api = RestClient.builder().baseUrl(apiUrl + "/bot" + token).requestFactory(factory).build();
     }
     TelegramBot(ChatService chat, String chatId, RestClient api) {
-        this.chat = chat; this.chatId = chatId; this.api = api;
+        this(chat, chatId, api, null);
+    }
+    TelegramBot(ChatService chat, String chatId, RestClient api, CreditConversation credits) {
+        this.chat = chat; this.chatId = chatId; this.api = api; this.credits = credits;
     }
     @Scheduled(fixedDelayString = "${app.telegram.poll-interval:3000}", initialDelay = 5000)
     public void poll() {
@@ -45,7 +50,9 @@ public class TelegramBot {
                 offset = update.path("update_id").asLong() + 1;
                 JsonNode message = update.path("message");
                 // Ignorer le stock de messages deja present au demarrage.
-                if (!initialized || !chatId.equals(message.path("chat").path("id").asText()) || !message.hasNonNull("text")) continue;
+                if (!initialized || !message.hasNonNull("text")) continue;
+                String sender = message.path("chat").path("id").asText();
+                if (replyToClient(sender, message) || !chatId.equals(sender)) continue;
                 String question = message.path("text").asText();
                 if (question.isBlank() || question.length() > 2000) continue;
                 if (question.equals("/start")) question = "Aide";
@@ -60,6 +67,18 @@ public class TelegramBot {
             // Les exceptions HTTP Telegram peuvent contenir le token dans l'URL : ne pas les journaliser.
             log.warn("Telegram temporairement indisponible ; nouvelle tentative au prochain passage.");
         }
+    }
+    /** Parcours client, en conversation privee uniquement : l'expediteur y est identifie par Telegram. */
+    private boolean replyToClient(String chatId, JsonNode message) {
+        String text = message.path("text").asText();
+        long user = message.path("from").path("id").asLong();
+        if (credits == null || user <= 0 || !"private".equals(message.path("chat").path("type").asText())
+                || text.isBlank() || text.length() > 2000) return false;
+        var answer = credits.reply(user, text);
+        // Le chat de gestion garde l'assistant pour les autres messages ; un client recoit l'aide.
+        if (answer.isEmpty() && this.chatId.equals(chatId)) return false;
+        api.post().uri("/sendMessage").body(Map.of("chat_id", chatId, "text", answer.orElse(CreditConversation.HELP))).retrieve().toBodilessEntity();
+        return true;
     }
     static String truncate(String text, int max) { return text.length() <= max ? text : text.substring(0, max - 12) + " [tronque]"; }
 }
