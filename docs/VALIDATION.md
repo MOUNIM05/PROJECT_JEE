@@ -39,6 +39,10 @@ Aussi réussis : relevé personnel, affichage à 375 px sans débordement, déco
 | `python credit-service/src/test/e2e/credit_smoke.py` | Réussi : dépôt, isolation, décisions, doublons, persistance après redémarrage |
 | `scripts/Test-Project.ps1` | Réussi : 21 vérifications navigateur, puis 4 de conservation des données après redémarrage |
 
+## Archive ZIP
+
+Extraite dans un dossier vierge, compilée, puis lancée avec un Keycloak et un Kafka neufs : les 13 tests et les 3 contrôles complémentaires ont réussi, sans erreur dans les journaux des services. Un premier essai avait échoué au test 12 à cause d'un sélecteur ambigu du test, corrigé ; la base contenait bien deux notifications et non des doublons.
+
 ## Erreurs constatées et corrigées
 
 - `main` ne se construisait plus : deux dépendances sans version dans `pom.xml` et un `SecurityConfig` de `customer-service` sans `package` ni `import`. Cette configuration est maintenant limitée à ses deux préfixes, sinon elle entrerait en conflit avec `security-common`. Aucune route n'existe encore derrière ces préfixes.

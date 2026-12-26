@@ -256,7 +256,7 @@ class User {
       assert.equal((await notices()).length, 2);
       await alice.menu(/Notifications/);
       const refused = alice.page.locator('article', { hasText: viaTelegram });
-      await refused.getByText('Refusée').waitFor(); await refused.getByText('Motif du refus').waitFor(); await refused.getByText('Revenus insuffisants').waitFor();
+      await refused.locator('.status', { hasText: 'Refusée' }).waitFor(); await refused.getByText('Motif du refus').waitFor(); await refused.getByText('Revenus insuffisants').waitFor();
       await alice.shot('08-notifications');
       await refused.getByRole('button', { name: 'Marquer comme lue' }).click();
       await refused.getByText(/^Lue/).waitFor();
