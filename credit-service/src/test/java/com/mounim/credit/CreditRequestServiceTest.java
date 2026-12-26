@@ -8,6 +8,7 @@ import com.mounim.credit.enums.CreditChannel;
 import com.mounim.credit.enums.CreditStatus;
 import com.mounim.credit.exception.CreditException;
 import com.mounim.credit.repository.CreditRequestRepository;
+import com.mounim.credit.repository.OutboxRepository;
 import com.mounim.credit.service.CreditRequestService;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -28,7 +29,7 @@ class CreditRequestServiceTest {
     private static final Instant NOW = Instant.parse("2026-04-05T12:00:00Z");
     private final CreditRequestRepository repository = mock(CreditRequestRepository.class);
     private final CustomerClient customers = mock(CustomerClient.class);
-    private final CreditRequestService service = new CreditRequestService(repository, customers, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final CreditRequestService service = new CreditRequestService(repository, mock(OutboxRepository.class), customers, Clock.fixed(NOW, ZoneOffset.UTC));
     private final CreateCreditRequest input = new CreateCreditRequest(new BigDecimal("100.10"), 6, null);
 
     @Test

@@ -18,6 +18,16 @@ public interface CreditRequestRepository extends JpaRepository<CreditRequest, Lo
 
     Optional<CreditRequest> findByReferenceAndCustomerId(String reference, Long customerId);
 
+    Optional<CreditRequest> findByRequestKey(String requestKey);
+
+    @Query("""
+            select c from CreditRequest c
+            where (:status is null or c.status = :status)
+              and (:start is null or c.submittedAt >= :start) and (:end is null or c.submittedAt < :end)
+            """)
+    Page<CreditRequest> search(@Param("status") CreditStatus status, @Param("start") Instant start,
+                               @Param("end") Instant end, Pageable page);
+
     Page<CreditRequest> findAllByCustomerId(Long customerId, Pageable page);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

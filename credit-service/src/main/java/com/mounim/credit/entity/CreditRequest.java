@@ -47,6 +47,9 @@ public class CreditRequest {
     @Column(length = 255)
     private String advisorId;
 
+    @Column(name = "request_key", unique = true, updatable = false, length = 120)
+    private String requestKey;
+
     protected CreditRequest() { }
 
     public CreditRequest(String reference, Long customerId, BigDecimal amount, int durationMonths,
@@ -58,6 +61,11 @@ public class CreditRequest {
         this.channel = channel;
         this.submittedAt = submittedAt;
         this.status = CreditStatus.EN_ATTENTE;
+    }
+
+    public CreditRequest withRequestKey(String key) {
+        requestKey = key;
+        return this;
     }
 
     public void decide(CreditStatus decision, String reason, String advisorId, Instant time) {
